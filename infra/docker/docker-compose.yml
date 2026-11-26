@@ -1,0 +1,127 @@
+# Local infrastructure for NotifyX. Development only.
+# Start: docker compose -f infra/docker/docker-compose.yml up -d
+#
+# Every port is bound to 127.0.0.1 so the dev-only default credentials below are
+# never reachable from the LAN. Image tags are pinned; versions and the reason for
+# each exception are recorded in docs/ARCHITECTURE.md.
+name: notifyx
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-notifyx}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-notifyx_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-notifyx}
+    ports:
+      # 5433 on the host: a local Postgres install often already owns 5432.
+      - '127.0.0.1:5433:5432'
+    volumes:
+      # Postgres 18+ images keep data under /var/lib/postgresql/<major>/docker,
+      # so the volume goes on the parent, not on .../data as in older images.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Check over TCP, not the Unix socket: on first boot the entrypoint runs a temporary
+      # server with listen_addresses='' to apply init scripts, and a socket check would
+      # report healthy before the real server is up.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  redis:
+    image: redis:8.12.0
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:4.2.2
+    ports:
+      # Host-side listener only. Containers use kafka:9092 on the compose network.
+      - '127.0.0.1:9094:9094'
+    environment:
+      # Single node acting as both broker and KRaft controller (no ZooKeeper).
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # Three listeners:
+      #   INTERNAL   kafka:9092      other containers (Kafka UI)
+      #   CONTROLLER kafka:9093      KRaft quorum traffic, never advertised to clients
+      #   EXTERNAL   127.0.0.1:9094  apps running on the Windows host
+      # Clients connect to the bootstrap address, then reconnect to whatever address the
+      # broker *advertises*, so each audience must be advertised an address it can reach.
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://127.0.0.1:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      # Not a secret: identifies this local cluster's storage. Generated with
+      # `kafka-storage.sh random-uuid`. Changing it makes the existing volume unusable.
+      CLUSTER_ID: BzPMP2eSR7Se8N7DUm_kdw
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # One broker, so internal topics cannot have more than one replica.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topics are created deliberately when a milestone needs them, never by a typo.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          '/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092 > /dev/null 2>&1',
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  kafka-ui:
+    image: kafbat/kafka-ui:v1.5.1
+    ports:
+      - '127.0.0.1:8080:8080'
+    environment:
+      KAFKA_CLUSTERS_0_NAME: notifyx-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/actuator/health']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - '127.0.0.1:1025:1025' # SMTP
+      - '127.0.0.1:8025:8025' # Web UI
+    # Messages are kept in memory: a local inbox is disposable by design.
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  kafka-data:
