@@ -10,7 +10,7 @@ behaviour or the official docs, stop and say so.
 Living reference (versions, tables, topics, Redis keys, endpoints, env vars): `docs/ARCHITECTURE.md`.
 
 ## Current milestone
-**M0: Minimal setup.** Update this line when a milestone closes.
+**M1: Foundation + infra.** Update this line when a milestone closes.
 
 ## Working model
 - Claude writes the code; Vijay learns from it and does not review line by line.
