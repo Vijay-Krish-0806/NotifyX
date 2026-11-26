@@ -10,9 +10,11 @@ behaviour or the official docs, stop and say so.
 Living reference (versions, tables, topics, Redis keys, endpoints, env vars): `docs/ARCHITECTURE.md`.
 
 ## Current milestone
+
 **M1: Foundation + infra.** Update this line when a milestone closes.
 
 ## Working model
+
 - Claude writes the code; Vijay learns from it and does not review line by line.
   Claude owns quality: self-review every diff against plan Section 7.1 before presenting it.
 - One small, runnable step at a time. Before coding, explain the problem, the options, the
@@ -24,6 +26,7 @@ Living reference (versions, tables, topics, Redis keys, endpoints, env vars): `d
 - Do not build ahead of the current milestone.
 
 ## Hard rules
+
 1. Postgres is the source of truth; Kafka and Redis are never the only record.
 2. `packages/core` imports no framework, ORM, Kafka, Redis or HTTP library. Transactions go
    through the Unit of Work port.
@@ -38,6 +41,7 @@ Living reference (versions, tables, topics, Redis keys, endpoints, env vars): `d
 9. Claude writes and self-reviews the code; end every step with a walkthrough.
 
 ## Truthfulness
+
 - Verify every library API against the installed version and current official docs; state the version.
 - After every step run typecheck, lint, tests and the relevant command; report real output.
 - Never fabricate numbers. Say "I couldn't verify" instead of guessing.
@@ -45,9 +49,16 @@ Living reference (versions, tables, topics, Redis keys, endpoints, env vars): `d
 - Never read `.env` files or print secrets.
 
 ## Commands
-None yet. Added here as they are created (M1).
+
+Run from the repo root (pnpm 12, Node 26):
+
+- `pnpm install`: install all workspace dependencies
+- `pnpm lint`: ESLint (type-aware) over the whole repo
+- `pnpm typecheck`: `typecheck` script in every workspace package
+- `pnpm format` / `pnpm format:check`: Prettier write / verify
 
 ## Conventions
+
 - Conventional commits (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`), small, each leaving the project green.
 - After each completed step: commit, then push to `origin` (once the remote exists).
 - Windows host: use `127.0.0.1`, not `localhost`, for Docker-published services; use Git Bash
