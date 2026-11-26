@@ -1,0 +1,54 @@
+# NotifyX
+
+Multi-tenant notification platform (a mini Novu / Courier) built as a **learning project**.
+Modular monolith (NestJS API) + worker (NestJS standalone) + Next.js dashboard.
+Postgres, Kafka (KRaft), Redis, Mailpit. pnpm workspaces, TypeScript strict.
+
+**Source of truth: [NOTIFYX_BUILD_PLAN.md](NOTIFYX_BUILD_PLAN.md).** Read Sections 1–7 and the
+current milestone before any change. If the plan conflicts with the code, a library's real
+behaviour or the official docs, stop and say so.
+Living reference (versions, tables, topics, Redis keys, endpoints, env vars): `docs/ARCHITECTURE.md`.
+
+## Current milestone
+**M0: Minimal setup.** Update this line when a milestone closes.
+
+## Working model
+- Claude writes the code; Vijay learns from it and does not review line by line.
+  Claude owns quality: self-review every diff against plan Section 7.1 before presenting it.
+- One small, runnable step at a time. Before coding, explain the problem, the options, the
+  choice and its trade-off; name the pattern being used.
+- End every step with a walkthrough: files changed and their role, how a request or message
+  flows through the new code, the key lines, what breaks in production without them, and one
+  question to check understanding.
+- When a real choice exists (for example a library), present the options; Vijay decides.
+- Do not build ahead of the current milestone.
+
+## Hard rules
+1. Postgres is the source of truth; Kafka and Redis are never the only record.
+2. `packages/core` imports no framework, ORM, Kafka, Redis or HTTP library. Transactions go
+   through the Unit of Work port.
+3. Authentication, tenant resolution, rate limiting and idempotency live only in the gateway module.
+4. `organization_id` always comes from the authenticated context, never from client input.
+5. Delivery `status` changes only through the state machine, and every change writes a
+   `delivery_events` row.
+6. Never store raw API keys or plaintext provider credentials; never log secrets or tokens.
+7. Every schema change is a migration. Every new table, topic, Redis key, endpoint or env var
+   goes into `docs/ARCHITECTURE.md` in the same change.
+8. Follow the code practices in plan Section 7.1.
+9. Claude writes and self-reviews the code; end every step with a walkthrough.
+
+## Truthfulness
+- Verify every library API against the installed version and current official docs; state the version.
+- After every step run typecheck, lint, tests and the relevant command; report real output.
+- Never fabricate numbers. Say "I couldn't verify" instead of guessing.
+- Say "at-least-once" or "exactly-once record" precisely; never claim exactly-once delivery.
+- Never read `.env` files or print secrets.
+
+## Commands
+None yet. Added here as they are created (M1).
+
+## Conventions
+- Conventional commits (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`), small, each leaving the project green.
+- After each completed step: commit, then push to `origin` (once the remote exists).
+- Windows host: use `127.0.0.1`, not `localhost`, for Docker-published services; use Git Bash
+  or PowerShell 7 for commands with quotes.
