@@ -24,6 +24,8 @@ Living reference (versions, tables, topics, Redis keys, endpoints, env vars): `d
   question to check understanding.
 - When a real choice exists (for example a library), present the options; Vijay decides.
 - Do not build ahead of the current milestone.
+- Comments teach: say why a line exists and what breaks without it, in plain language, so each
+  file reads as a lesson on its topic. Do not restate what the code already says.
 
 ## Hard rules
 
@@ -65,6 +67,7 @@ Run from the repo root (pnpm 12, Node 26):
 ## Conventions
 
 - Conventional commits (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`), small, each leaving the project green.
-- After each completed step: commit, then push to `origin` (once the remote exists).
+- After each completed step: list the changed files in reading order, then ask Vijay; commit and
+  push to `origin` only after a yes (Vijay reads the files before they are pushed).
 - Windows host: use `127.0.0.1`, not `localhost`, for Docker-published services; use Git Bash
   or PowerShell 7 for commands with quotes.
