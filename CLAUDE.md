@@ -56,6 +56,9 @@ Run from the repo root (pnpm 12, Node 26):
 - `pnpm lint`: ESLint (type-aware) over the whole repo
 - `pnpm typecheck`: `typecheck` script in every workspace package
 - `pnpm format` / `pnpm format:check`: Prettier write / verify
+- `pnpm test` / `pnpm build`: `test` / `build` script in every workspace package
+- `pnpm --filter @notifyx/api dev`: API in watch mode (needs `NODE_ENV`); append
+  `| pnpm --filter @notifyx/api exec pino-pretty` for readable logs
 - `docker compose -f infra/docker/docker-compose.yml up -d --wait`: start infra, wait until healthy
 - `docker compose -f infra/docker/docker-compose.yml down`: stop infra (add `-v` to wipe data)
 

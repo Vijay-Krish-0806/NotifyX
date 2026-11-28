@@ -20,6 +20,20 @@ Pinned exactly in `package.json` / `pnpm-lock.yaml`.
 | globals                | 17.14.0 |                                                                                           |
 | @types/node            | 26.6.11 | Matches Node major                                                                        |
 
+### apps/api
+
+| Package                                         | Version                 | Note                                                                        |
+| ----------------------------------------------- | ----------------------- | --------------------------------------------------------------------------- |
+| @nestjs/common, core, platform-express, testing | 12.6.3                  | Express adapter (Express 5.3.0); ESM-only packages                          |
+| @nestjs/cli                                     | 12.0.15                 | SWC builder, `typeCheck: true` runs `tsc --noEmit` alongside                |
+| @swc/core / @swc/cli                            | 1.16.22 / 0.8.2         | `@swc/core` build script allowed via `allowBuilds` in `pnpm-workspace.yaml` |
+| nestjs-pino / pino / pino-http                  | 5.3.2 / 10.4.0 / 11.0.0 |                                                                             |
+| pino-pretty                                     | 13.2.0                  | Dev only, used as a pipe; the app always writes JSON                        |
+| zod                                             | 4.6.7                   | Env validation at boot                                                      |
+| vitest / unplugin-swc                           | 5.1.2 / 2.0.0           | Tests compiled with SWC, as in the NestJS SWC recipe                        |
+| supertest                                       | 7.3.2                   |                                                                             |
+| reflect-metadata / rxjs                         | 0.2.2 / 7.8.2           | Nest peer dependencies                                                      |
+
 ### Docker images (`infra/docker/docker-compose.yml`)
 
 | Image           | Tag     | Note                                                                                                         |
@@ -47,11 +61,14 @@ Named volumes: `postgres-data`, `redis-data`, `kafka-data` (prefixed `notifyx_` 
 
 ## Environment variables
 
-| Name                | Used by            | Default       | Notes                                     |
-| ------------------- | ------------------ | ------------- | ----------------------------------------- |
-| `POSTGRES_USER`     | compose (postgres) | `notifyx`     | Dev-only default                          |
-| `POSTGRES_PASSWORD` | compose (postgres) | `notifyx_dev` | Dev-only default; port bound to 127.0.0.1 |
-| `POSTGRES_DB`       | compose (postgres) | `notifyx`     |                                           |
+| Name                | Used by            | Default         | Notes                                                                  |
+| ------------------- | ------------------ | --------------- | ---------------------------------------------------------------------- |
+| `POSTGRES_USER`     | compose (postgres) | `notifyx`       | Dev-only default                                                       |
+| `POSTGRES_PASSWORD` | compose (postgres) | `notifyx_dev`   | Dev-only default; port bound to 127.0.0.1                              |
+| `POSTGRES_DB`       | compose (postgres) | `notifyx`       |                                                                        |
+| `NODE_ENV`          | api                | none (required) | `development`, `test` or `production`; API refuses to start without it |
+| `API_PORT`          | api                | `3000`          | Integer 1–65535                                                        |
+| `LOG_LEVEL`         | api                | `info`          | `fatal` `error` `warn` `info` `debug` `trace` `silent`                 |
 
 ## Tables
 
@@ -67,4 +84,8 @@ _None yet (M7)._
 
 ## Endpoints
 
-_None yet (M1)._
+| Method | Path           | App | Auth | Notes                                                                    |
+| ------ | -------------- | --- | ---- | ------------------------------------------------------------------------ |
+| GET    | `/health/live` | api | none | Liveness: `{"status":"ok"}`, checks nothing external; not request-logged |
+
+Every API response carries `x-request-id`: the caller's value if it matches `^[A-Za-z0-9-]{1,128}$`, otherwise a new UUID.

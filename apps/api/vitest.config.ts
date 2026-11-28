@@ -1,0 +1,12 @@
+import swc from 'unplugin-swc';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  // Compile tests with SWC, like the Nest build, so decorators and the parameter-type
+  // metadata Nest's dependency injection reads behave the same in tests as at runtime
+  // (the approach in the NestJS SWC recipe).
+  plugins: [swc.vite({ module: { type: 'es6' } })],
+  test: {
+    include: ['src/**/*.spec.ts', 'test/**/*.e2e-spec.ts'],
+  },
+});
