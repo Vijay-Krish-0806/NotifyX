@@ -1,0 +1,75 @@
+/**
+ * Builds the real AppModule for tests, with the three infrastructure clients replaced by
+ * fakes. Everything else (routing, Terminus, logging, request IDs) is the production code.
+ *
+ * Why fakes here: these tests check OUR rules (which dependency is critical, what a failure
+ * response contains, timeouts), and each case needs a dependency to be up, down or hanging
+ * on demand. Real services can't do that quickly or reliably. Talking to real Postgres,
+ * Redis and Kafka is covered by the manual "Prove it" run now, and by Testcontainers from M2.
+ */
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { Logger } from 'nestjs-pino';
+import type { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import type { AppConfig } from '../src/config/config.schema.js';
+import { KafkaAdminClient } from '../src/infrastructure/kafka-admin.client.js';
+import { PostgresClient } from '../src/infrastructure/postgres.client.js';
+import { RedisClient } from '../src/infrastructure/redis.client.js';
+
+export const TEST_CONFIG: AppConfig = {
+  nodeEnv: 'test',
+  api: { port: 0 },
+  log: { level: 'silent' },
+  // Never contacted: the clients that would use these are replaced below.
+  database: { url: 'postgresql://test:test@127.0.0.1:1/test' },
+  redis: { url: 'redis://127.0.0.1:1' },
+  kafka: { brokers: ['127.0.0.1:1'] },
+  shutdown: { drainMs: 0 },
+};
+
+/** A stand-in for one client. Tests swap `ping` to make the dependency up, down or slow. */
+export interface FakeDependency {
+  ping: () => Promise<void>;
+}
+
+export interface TestApp {
+  readonly app: INestApplication<App>;
+  readonly postgres: FakeDependency;
+  readonly redis: FakeDependency;
+  readonly kafka: FakeDependency;
+}
+
+const healthy = (): FakeDependency => ({ ping: () => Promise.resolve() });
+
+export interface TestAppOptions {
+  /** SHUTDOWN_DRAIN_MS for this app; 0 (no drain) unless a test is about shutdown. */
+  readonly shutdownDrainMs?: number;
+}
+
+export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
+  const postgres = healthy();
+  const redis = healthy();
+  const kafka = healthy();
+  const config: AppConfig = {
+    ...TEST_CONFIG,
+    shutdown: { drainMs: options.shutdownDrainMs ?? TEST_CONFIG.shutdown.drainMs },
+  };
+
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule.register(config)] })
+    .overrideProvider(PostgresClient)
+    .useValue(postgres)
+    .overrideProvider(RedisClient)
+    .useValue(redis)
+    .overrideProvider(KafkaAdminClient)
+    .useValue(kafka)
+    .compile();
+
+  // Options class has only optional data fields; a literal is Nest's documented usage.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
+  const app = moduleRef.createNestApplication<INestApplication<App>>({ bufferLogs: true });
+  app.useLogger(app.get(Logger));
+  await app.init();
+
+  return { app, postgres, redis, kafka };
+}

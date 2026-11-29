@@ -25,6 +25,12 @@ const NODE_ENVIRONMENTS = ['development', 'test', 'production'] as const;
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 const DEFAULT_API_PORT = 3000;
 const MAX_TCP_PORT = 65_535;
+// See SHUTDOWN_DRAIN_MS below. 5s fits inside Docker's default 10s stop timeout and
+// Kubernetes' default 30s grace period, leaving time to finish requests and close clients.
+const DEFAULT_SHUTDOWN_DRAIN_MS = 5_000;
+const MAX_SHUTDOWN_DRAIN_MS = 60_000;
+// One Kafka bootstrap address: host:port, e.g. 127.0.0.1:9094 or kafka:9092.
+const KAFKA_BROKER_ADDRESS = /^[^\s:,]+:\d{1,5}$/;
 
 /**
  * The rules for each variable. z.object() keeps only the keys listed here, so the hundreds of
@@ -41,6 +47,28 @@ const environmentSchema = z.object({
   // (NaN), '' (0), '70000' (out of range) and '3000.5' (not an integer).
   API_PORT: z.coerce.number().int().min(1).max(MAX_TCP_PORT).default(DEFAULT_API_PORT),
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+
+  // Connection strings are required with no default: a default would let a production
+  // deploy with a missing variable quietly connect to a developer's local database.
+  // DATABASE_URL contains the password, which is one more reason issues never echo values.
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  // Comma-separated, because an environment variable can only hold one string:
+  // "kafka-1:9092,kafka-2:9092" becomes ['kafka-1:9092', 'kafka-2:9092'].
+  KAFKA_BROKERS: z
+    .string()
+    .transform((value) => value.split(',').map((broker) => broker.trim()))
+    .pipe(z.array(z.string().regex(KAFKA_BROKER_ADDRESS)).min(1)),
+
+  // How long the API keeps answering after SIGTERM while readiness already reports
+  // "shutting down". Load balancers poll readiness, so they need a few seconds to notice and
+  // stop sending traffic. Closing immediately would cut off requests still on their way.
+  SHUTDOWN_DRAIN_MS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_SHUTDOWN_DRAIN_MS)
+    .default(DEFAULT_SHUTDOWN_DRAIN_MS),
 });
 
 // Types derived from the lists above, so a new level or environment is added in one place.
@@ -55,6 +83,10 @@ export interface AppConfig {
   readonly nodeEnv: NodeEnvironment;
   readonly api: { readonly port: number };
   readonly log: { readonly level: LogLevel };
+  readonly database: { readonly url: string };
+  readonly redis: { readonly url: string };
+  readonly kafka: { readonly brokers: readonly string[] };
+  readonly shutdown: { readonly drainMs: number };
 }
 
 /**
@@ -98,6 +130,10 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ConfigParseResult {
       nodeEnv: values.NODE_ENV,
       api: Object.freeze({ port: values.API_PORT }),
       log: Object.freeze({ level: values.LOG_LEVEL }),
+      database: Object.freeze({ url: values.DATABASE_URL }),
+      redis: Object.freeze({ url: values.REDIS_URL }),
+      kafka: Object.freeze({ brokers: Object.freeze(values.KAFKA_BROKERS) }),
+      shutdown: Object.freeze({ drainMs: values.SHUTDOWN_DRAIN_MS }),
     }),
   };
 }

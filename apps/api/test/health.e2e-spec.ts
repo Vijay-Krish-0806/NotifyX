@@ -1,11 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { Logger } from 'nestjs-pino';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AppModule } from '../src/app.module.js';
 import { REQUEST_ID_HEADER } from '../src/logging/logger-params.js';
+import { createTestApp } from './test-app.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -13,16 +11,7 @@ describe('GET /health/live', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        AppModule.register({ nodeEnv: 'test', api: { port: 0 }, log: { level: 'silent' } }),
-      ],
-    }).compile();
-    // Options class has only optional data fields; a literal is Nest's documented usage.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
-    app = moduleRef.createNestApplication({ bufferLogs: true });
-    app.useLogger(app.get(Logger));
-    await app.init();
+    ({ app } = await createTestApp());
   });
 
   afterAll(async () => {

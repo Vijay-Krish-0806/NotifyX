@@ -1,50 +1,108 @@
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config.schema.js';
 
+// The smallest environment that passes: every required variable, nothing else.
+// Each test changes one thing, so a failure points at exactly one rule.
+const REQUIRED_ENV = {
+  NODE_ENV: 'development',
+  DATABASE_URL: 'postgresql://user:pass@127.0.0.1:5433/db',
+  REDIS_URL: 'redis://127.0.0.1:6379',
+  KAFKA_BROKERS: '127.0.0.1:9094',
+} as const;
+
 describe('parseConfig', () => {
-  it('applies defaults when only the required variable is set', () => {
-    const result = parseConfig({ NODE_ENV: 'development' });
+  it('applies defaults when only the required variables are set', () => {
+    const result = parseConfig(REQUIRED_ENV);
 
     expect(result).toEqual({
       success: true,
-      config: { nodeEnv: 'development', api: { port: 3000 }, log: { level: 'info' } },
+      config: {
+        nodeEnv: 'development',
+        api: { port: 3000 },
+        log: { level: 'info' },
+        database: { url: REQUIRED_ENV.DATABASE_URL },
+        redis: { url: REQUIRED_ENV.REDIS_URL },
+        kafka: { brokers: ['127.0.0.1:9094'] },
+        shutdown: { drainMs: 5000 },
+      },
     });
   });
 
   it('coerces API_PORT from its string form', () => {
-    const result = parseConfig({ NODE_ENV: 'production', API_PORT: '8081' });
+    const result = parseConfig({ ...REQUIRED_ENV, API_PORT: '8081' });
 
     expect(result.success && result.config.api.port).toBe(8081);
   });
 
-  it('returns a frozen config', () => {
-    const result = parseConfig({ NODE_ENV: 'test' });
+  it('returns a deeply frozen config', () => {
+    const result = parseConfig(REQUIRED_ENV);
 
     expect(result.success && Object.isFrozen(result.config.api)).toBe(true);
+    expect(result.success && Object.isFrozen(result.config.kafka.brokers)).toBe(true);
   });
 
-  it('reports a missing NODE_ENV by name', () => {
-    const result = parseConfig({});
+  it.each(['NODE_ENV', 'DATABASE_URL', 'REDIS_URL', 'KAFKA_BROKERS'] as const)(
+    'reports a missing %s by name',
+    (name) => {
+      // Copy every variable except `name`.
+      const environment = Object.fromEntries(
+        Object.entries(REQUIRED_ENV).filter(([key]) => key !== name),
+      );
 
-    expect(result.success).toBe(false);
-    expect(!result.success && result.issues).toEqual([expect.stringMatching(/^NODE_ENV: /)]);
-  });
+      const result = parseConfig(environment);
+
+      expect(!result.success && result.issues).toEqual([expect.stringMatching(`^${name}: `)]);
+    },
+  );
 
   it.each(['abc', '0', '70000', '3000.5', ''])('rejects API_PORT=%j', (port) => {
-    const result = parseConfig({ NODE_ENV: 'test', API_PORT: port });
+    const result = parseConfig({ ...REQUIRED_ENV, API_PORT: port });
 
     expect(!result.success && result.issues).toEqual([expect.stringMatching(/^API_PORT: /)]);
   });
 
+  it.each([
+    ['DATABASE_URL', 'mysql://user:pass@127.0.0.1/db'],
+    ['DATABASE_URL', 'not a url'],
+    ['REDIS_URL', 'http://127.0.0.1:6379'],
+  ])('rejects %s with the wrong scheme or shape', (name, value) => {
+    const result = parseConfig({ ...REQUIRED_ENV, [name]: value });
+
+    expect(!result.success && result.issues).toEqual([expect.stringMatching(`^${name}: `)]);
+  });
+
+  it('splits KAFKA_BROKERS on commas and trims spaces', () => {
+    const result = parseConfig({ ...REQUIRED_ENV, KAFKA_BROKERS: 'kafka-1:9092, kafka-2:9092' });
+
+    expect(result.success && result.config.kafka.brokers).toEqual(['kafka-1:9092', 'kafka-2:9092']);
+  });
+
+  it.each(['', 'kafka', 'kafka:', 'kafka:9092,', 'kafka 1:9092'])(
+    'rejects KAFKA_BROKERS=%j',
+    (brokers) => {
+      const result = parseConfig({ ...REQUIRED_ENV, KAFKA_BROKERS: brokers });
+
+      expect(!result.success && result.issues.join('\n')).toMatch(/^KAFKA_BROKERS/);
+    },
+  );
+
   it('reports every invalid variable at once, not just the first', () => {
     const result = parseConfig({ API_PORT: 'abc', LOG_LEVEL: 'loud' });
 
-    expect(!result.success && result.issues.length).toBe(3);
+    // NODE_ENV, DATABASE_URL, REDIS_URL and KAFKA_BROKERS missing; API_PORT and LOG_LEVEL invalid.
+    expect(!result.success && result.issues.length).toBe(6);
   });
 
   it('never echoes the rejected value in an issue', () => {
-    const result = parseConfig({ NODE_ENV: 'test', LOG_LEVEL: 'super-secret-value' });
+    const result = parseConfig({ ...REQUIRED_ENV, LOG_LEVEL: 'super-secret-value' });
 
     expect(!result.success && result.issues.join('\n')).not.toContain('super-secret-value');
+  });
+
+  it('never echoes a password from a rejected DATABASE_URL', () => {
+    const result = parseConfig({ ...REQUIRED_ENV, DATABASE_URL: 'mysql://app:hunter2@db/app' });
+
+    expect(result.success).toBe(false);
+    expect(!result.success && result.issues.join('\n')).not.toContain('hunter2');
   });
 });

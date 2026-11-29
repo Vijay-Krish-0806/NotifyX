@@ -19,11 +19,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Params } from 'nestjs-pino';
 import type { AppConfig } from '../config/config.schema.js';
-import { LIVENESS_PATH } from '../health/health.controller.js';
+import { LIVENESS_PATH, READINESS_PATH } from '../health/health.controller.js';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 const CLIENT_ERROR_STATUS = 400;
 const SERVER_ERROR_STATUS = 500;
+const PROBE_PATHS: ReadonlySet<string> = new Set([LIVENESS_PATH, READINESS_PATH]);
 
 /**
  * When a caller sends its own x-request-id, we reuse it so their logs and ours share one ID.
@@ -75,9 +76,12 @@ export function buildLoggerParams(config: AppConfig): Params {
         return 'info';
       },
 
-      // Orchestrators call liveness every few seconds on every instance. A probe every 10s
-      // on 20 instances is over 170,000 identical lines a day, burying the useful ones.
-      autoLogging: { ignore: (request) => request.url === LIVENESS_PATH },
+      // Orchestrators call the health probes every few seconds on every instance. A probe
+      // every 10s on 20 instances is over 170,000 identical lines a day, burying the useful
+      // ones. Readiness failures are still logged, once per state change, by DependencyChecks.
+      autoLogging: {
+        ignore: (request) => request.url !== undefined && PROBE_PATHS.has(request.url),
+      },
     },
   };
 }

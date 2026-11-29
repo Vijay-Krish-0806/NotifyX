@@ -8,32 +8,72 @@
  *
  * Rule of thumb: liveness should fail only when restarting the process would fix it (a
  * deadlock, a wedged event loop). A restart does not fix "the database is down": a fresh
- * process finds the database just as down. So dependencies are checked in readiness
- * (M1 step 4), never here.
+ * process finds the database just as down. So dependencies are checked in readiness only.
  */
 import { Controller, Get } from '@nestjs/common';
+import { HealthCheck, type HealthCheckResult, HealthCheckService } from '@nestjs/terminus';
+import { KafkaAdminClient } from '../infrastructure/kafka-admin.client.js';
+import { PostgresClient } from '../infrastructure/postgres.client.js';
+import { RedisClient } from '../infrastructure/redis.client.js';
+import { DependencyChecks } from './dependency-checks.js';
 
-// Shared with the logger config, which skips request logs for this path.
+// Shared with the logger config, which skips request logs for probe paths.
 export const LIVENESS_PATH = '/health/live';
+export const READINESS_PATH = '/health/ready';
 
 export interface LivenessResponse {
   readonly status: 'ok';
 }
 
-// @Controller('health') + @Get('live') maps this method to GET /health/live.
+// @Controller('health') + @Get('live') maps a method to GET /health/live.
 @Controller('health')
 export class HealthController {
+  constructor(
+    private readonly health: HealthCheckService,
+    private readonly dependencies: DependencyChecks,
+    private readonly postgres: PostgresClient,
+    private readonly redis: RedisClient,
+    private readonly kafka: KafkaAdminClient,
+  ) {}
+
   /**
    * Checks nothing external, on purpose. If this ran `SELECT 1` against Postgres, a
    * 20-second database failover would fail liveness on every API instance at the same time.
    * The orchestrator would then restart them all together, they would all reconnect at once,
    * and a short blip would become a full outage that we caused ourselves.
-   *
-   * If the process can run this method and send the response, it is alive. That is the
-   * whole check.
    */
   @Get('live')
   live(): LivenessResponse {
     return { status: 'ok' };
+  }
+
+  /**
+   * Readiness: can this instance do its job right now?
+   *
+   *   Postgres  critical  It is the source of truth (hard rule 1): without it the API can
+   *                       neither accept nor read anything.          down -> 503
+   *   Redis     critical  Rate limiting and idempotency (M7) need it; without them the
+   *                       gateway cannot safely accept requests.     down -> 503
+   *   Kafka     reported  The API never publishes to Kafka directly: from M5 it writes an
+   *                       outbox row in Postgres, and a relay publishes later. So the API can
+   *                       keep accepting work while Kafka is down.   down -> 200 "degraded"
+   *
+   * Response codes (Terminus): all up -> 200 "ok"; only Kafka down -> 200 "degraded";
+   * Postgres or Redis down -> 503 "error"; after SIGTERM -> 503 "shutting_down".
+   *
+   * Why "degraded" still returns 200: a 503 would take every instance out of the load
+   * balancer at once when Kafka fails, turning a delay in background delivery into a full
+   * API outage. The status is still visible to dashboards and alerts.
+   *
+   * @HealthCheck() adds "Cache-Control: no-cache", so no proxy serves a stale answer.
+   */
+  @Get('ready')
+  @HealthCheck()
+  ready(): Promise<HealthCheckResult> {
+    return this.health.check([
+      this.dependencies.check('postgres', () => this.postgres.ping()),
+      this.dependencies.check('redis', () => this.redis.ping()),
+      this.dependencies.check('kafka', () => this.kafka.ping()).degradedOnFailure(),
+    ]);
   }
 }

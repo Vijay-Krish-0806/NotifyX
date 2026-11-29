@@ -22,17 +22,21 @@ Pinned exactly in `package.json` / `pnpm-lock.yaml`.
 
 ### apps/api
 
-| Package                                         | Version                 | Note                                                                        |
-| ----------------------------------------------- | ----------------------- | --------------------------------------------------------------------------- |
-| @nestjs/common, core, platform-express, testing | 12.6.3                  | Express adapter (Express 5.3.0); ESM-only packages                          |
-| @nestjs/cli                                     | 12.0.15                 | SWC builder, `typeCheck: true` runs `tsc --noEmit` alongside                |
-| @swc/core / @swc/cli                            | 1.16.22 / 0.8.2         | `@swc/core` build script allowed via `allowBuilds` in `pnpm-workspace.yaml` |
-| nestjs-pino / pino / pino-http                  | 5.3.2 / 10.4.0 / 11.0.0 |                                                                             |
-| pino-pretty                                     | 13.2.0                  | Dev only, used as a pipe; the app always writes JSON                        |
-| zod                                             | 4.6.7                   | Env validation at boot                                                      |
-| vitest / unplugin-swc                           | 5.1.2 / 2.0.0           | Tests compiled with SWC, as in the NestJS SWC recipe                        |
-| supertest                                       | 7.3.2                   |                                                                             |
-| reflect-metadata / rxjs                         | 0.2.2 / 7.8.2           | Nest peer dependencies                                                      |
+| Package                                         | Version                 | Note                                                                                  |
+| ----------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------- |
+| @nestjs/common, core, platform-express, testing | 12.6.3                  | Express adapter (Express 5.3.0); ESM-only packages                                    |
+| @nestjs/cli                                     | 12.0.15                 | SWC builder, `typeCheck: true` runs `tsc --noEmit` alongside                          |
+| @swc/core / @swc/cli                            | 1.16.22 / 0.8.2         | `@swc/core` build script allowed via `allowBuilds` in `pnpm-workspace.yaml`           |
+| nestjs-pino / pino / pino-http                  | 5.3.2 / 10.4.0 / 11.0.0 |                                                                                       |
+| pino-pretty                                     | 13.2.0                  | Dev only, used as a pipe; the app always writes JSON                                  |
+| zod                                             | 4.6.7                   | Env validation at boot                                                                |
+| vitest / unplugin-swc                           | 5.1.2 / 2.0.0           | Tests compiled with SWC, as in the NestJS SWC recipe                                  |
+| supertest                                       | 7.3.2                   |                                                                                       |
+| reflect-metadata / rxjs                         | 0.2.2 / 7.8.2           | Nest peer dependencies                                                                |
+| @nestjs/terminus                                | 12.2.0                  | Readiness checks; custom indicators, `degradedOnFailure()` for Kafka, SIGTERM drain   |
+| pg / @types/pg                                  | 8.23.1 / 8.23.1         | Postgres pool; same driver Prisma 7's `@prisma/adapter-pg` uses                       |
+| redis (node-redis)                              | 6.4.0                   | `disableOfflineQueue: true`; connect not awaited at boot (it retries until reachable) |
+| @platformatic/kafka                             | 2.20.0                  | Admin client for the readiness metadata request; supports Kafka 3.5.0–4.2.0           |
 
 ### Docker images (`infra/docker/docker-compose.yml`)
 
@@ -61,14 +65,18 @@ Named volumes: `postgres-data`, `redis-data`, `kafka-data` (prefixed `notifyx_` 
 
 ## Environment variables
 
-| Name                | Used by            | Default         | Notes                                                                  |
-| ------------------- | ------------------ | --------------- | ---------------------------------------------------------------------- |
-| `POSTGRES_USER`     | compose (postgres) | `notifyx`       | Dev-only default                                                       |
-| `POSTGRES_PASSWORD` | compose (postgres) | `notifyx_dev`   | Dev-only default; port bound to 127.0.0.1                              |
-| `POSTGRES_DB`       | compose (postgres) | `notifyx`       |                                                                        |
-| `NODE_ENV`          | api                | none (required) | `development`, `test` or `production`; API refuses to start without it |
-| `API_PORT`          | api                | `3000`          | Integer 1–65535                                                        |
-| `LOG_LEVEL`         | api                | `info`          | `fatal` `error` `warn` `info` `debug` `trace` `silent`                 |
+| Name                | Used by            | Default         | Notes                                                                                                                                       |
+| ------------------- | ------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_USER`     | compose (postgres) | `notifyx`       | Dev-only default                                                                                                                            |
+| `POSTGRES_PASSWORD` | compose (postgres) | `notifyx_dev`   | Dev-only default; port bound to 127.0.0.1                                                                                                   |
+| `POSTGRES_DB`       | compose (postgres) | `notifyx`       |                                                                                                                                             |
+| `NODE_ENV`          | api                | none (required) | `development`, `test` or `production`; API refuses to start without it                                                                      |
+| `API_PORT`          | api                | `3000`          | Integer 1–65535                                                                                                                             |
+| `LOG_LEVEL`         | api                | `info`          | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                      |
+| `DATABASE_URL`      | api                | none (required) | `postgres://` or `postgresql://` URL; contains the password, never logged. Local: `postgresql://notifyx:notifyx_dev@127.0.0.1:5433/notifyx` |
+| `REDIS_URL`         | api                | none (required) | `redis://` or `rediss://`. Local: `redis://127.0.0.1:6379`                                                                                  |
+| `KAFKA_BROKERS`     | api                | none (required) | Comma-separated `host:port` bootstrap list. Local (host): `127.0.0.1:9094`                                                                  |
+| `SHUTDOWN_DRAIN_MS` | api                | `5000`          | 0–60000. After SIGTERM, readiness reports 503 `shutting_down` for this long before the server closes                                        |
 
 ## Tables
 
@@ -84,8 +92,9 @@ _None yet (M7)._
 
 ## Endpoints
 
-| Method | Path           | App | Auth | Notes                                                                    |
-| ------ | -------------- | --- | ---- | ------------------------------------------------------------------------ |
-| GET    | `/health/live` | api | none | Liveness: `{"status":"ok"}`, checks nothing external; not request-logged |
+| Method | Path            | App | Auth | Notes                                                                                                                                                                                                                                                     |
+| ------ | --------------- | --- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health/live`  | api | none | Liveness: `{"status":"ok"}`, checks nothing external; not request-logged                                                                                                                                                                                  |
+| GET    | `/health/ready` | api | none | Readiness (Terminus shape). Postgres, Redis critical: down → 503 `error`. Kafka reported: down → 200 `degraded`. After SIGTERM → 503 `shutting_down`. Failures say only `unreachable`; the real error is logged once per state change. Not request-logged |
 
 Every API response carries `x-request-id`: the caller's value if it matches `^[A-Za-z0-9-]{1,128}$`, otherwise a new UUID.
