@@ -38,7 +38,9 @@ Pinned exactly in `package.json` / `pnpm-lock.yaml`.
 ### packages/core (`@notifyx/core`)
 
 The domain: entities, the delivery state machine, use cases, ports. **No runtime dependencies**,
-not even Node.js: `tsconfig.json` sets `rootDir: "src"` (importing a file outside it fails with
+not even Node.js. The dependency rule has three guards. ESLint (`eslint.config.js`) allows only
+relative imports in `packages/core/src` (spec files may also import `vitest`) and bans dynamic
+`import()` and `import("x").Type`; it runs in CI through `pnpm lint`. `tsconfig.json` sets `rootDir: "src"` (importing a file outside it fails with
 TS6059) and `tsconfig.build.json` sets `types: []` (Node globals such as `process` don't
 compile). Same `exports` layout as infrastructure: TypeScript reads `src/`, Node runs `dist/`.
 

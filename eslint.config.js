@@ -7,6 +7,14 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+const CORE_DEPENDENCY_MESSAGE =
+  'packages/core imports only its own files. Define a port (interface) in core and implement it ' +
+  'in packages/infrastructure instead.';
+
+// Matches every import source that does not start with './' or '../': npm packages, workspace
+// packages (@notifyx/*) and Node built-ins (node:crypto) alike.
+const CORE_ONLY_RELATIVE = { regex: String.raw`^(?!\.{1,2}/)`, message: CORE_DEPENDENCY_MESSAGE };
+
 export default defineConfig(
   globalIgnores(['**/dist/', '**/.next/', '**/coverage/']),
 
@@ -31,6 +39,39 @@ export default defineConfig(
       eqeqeq: ['error', 'always'],
       // NestJS modules are empty classes that exist only to carry a @Module() decorator.
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
+    },
+  },
+
+  // The dependency rule (plan 5.2): the domain depends on nothing outside itself. If core could
+  // import Prisma or NestJS, the business rules would be tied to one database and one framework
+  // and could no longer be tested or reused without them. This lint block is the guard that
+  // fails CI; tsconfig rootDir (no files outside src/) and `types: []` (no Node globals) in
+  // packages/core cover the routes lint cannot see.
+  {
+    files: ['packages/core/src/**/*.ts'],
+    rules: {
+      // An allowlist, not a denylist: only relative imports inside the package pass. A denylist
+      // (@prisma/*, @nestjs/*, ...) would wave through whichever library nobody thought of; an
+      // allowlist fails closed. It also blocks `import type`, so core cannot even borrow a type.
+      '@typescript-eslint/no-restricted-imports': ['error', { patterns: [CORE_ONLY_RELATIVE] }],
+      // The import rule only sees import and export statements. These two forms are expressions
+      // and types, so without this an `await import('pg')` would slip through.
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'ImportExpression', message: CORE_DEPENDENCY_MESSAGE },
+        { selector: 'TSImportType', message: CORE_DEPENDENCY_MESSAGE },
+      ],
+    },
+  },
+  // Tests in core may also import the test runner. It is a dev dependency and never ships:
+  // tsconfig.build.json excludes spec files from dist/.
+  {
+    files: ['packages/core/src/**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        { patterns: [{ ...CORE_ONLY_RELATIVE, regex: String.raw`^(?!\.{1,2}/|vitest$)` }] },
+      ],
     },
   },
 
