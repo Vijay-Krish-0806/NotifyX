@@ -5,6 +5,6 @@
     "builder": "swc",
     "typeCheck": true,
     "tsConfigPath": "tsconfig.build.json",
-    "deleteOutDir": true
+    "deleteOutDir": false
   }
 }

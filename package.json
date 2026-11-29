@@ -12,7 +12,10 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
-    "build": "pnpm -r --if-present run build"
+    "build": "pnpm -r --if-present run build",
+    "infra:up": "docker compose --env-file .env -f infra/docker/docker-compose.yml up -d --wait",
+    "infra:down": "docker compose --env-file .env -f infra/docker/docker-compose.yml down",
+    "dev": "pnpm --env-file=.env --filter @notifyx/infrastructure --filter @notifyx/api --filter @notifyx/worker run build && pnpm --env-file=.env -r --parallel --stream run \"/^dev:/\""
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

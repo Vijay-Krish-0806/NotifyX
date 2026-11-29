@@ -52,24 +52,25 @@ Living reference (versions, tables, topics, Redis keys, endpoints, env vars): `d
 
 ## Commands
 
-Run from the repo root (pnpm 12, Node 26):
+Run from the repo root (pnpm 12, Node 26; exact Node version in `.node-version`).
 
-- `pnpm install`: install all workspace dependencies
+First time: `pnpm install`, then `cp .env.example .env` (local-only values; `.env` is git-ignored).
+
+- `pnpm infra:up` / `pnpm infra:down`: start Docker services and wait until healthy / stop them
+  (`pnpm infra:down -v` also wipes local data). Both read `.env`
+- `pnpm dev`: builds the shared package and the Nest apps once, then runs everything in watch
+  mode with `.env` loaded: package compiler, API (http://127.0.0.1:3000), worker, dashboard
+  (http://127.0.0.1:3001). Edits to an app or to `packages/infrastructure` restart what uses them
 - `pnpm lint`: ESLint (type-aware) over the whole repo
 - `pnpm typecheck`: `typecheck` script in every workspace package
 - `pnpm format` / `pnpm format:check`: Prettier write / verify
-- `pnpm test` / `pnpm build`: `test` / `build` script in every workspace package
-- `pnpm --filter @notifyx/infrastructure dev`: rebuild the shared package on change. The
-  apps load its compiled `dist/`, so run this alongside an app's `dev` (until step 7's `pnpm dev`)
-- `pnpm --filter @notifyx/worker dev`: worker in watch mode (needs the worker env vars)
-- `pnpm --filter @notifyx/api dev`: API in watch mode (needs the api env vars listed in
-  `docs/ARCHITECTURE.md`; infra must be up for `/health/ready`); append
-  `| pnpm --filter @notifyx/api exec pino-pretty` for readable logs
-- `pnpm --filter @notifyx/dashboard dev`: dashboard on http://127.0.0.1:3001 (needs
-  `NEXT_PUBLIC_API_URL`; the API needs `DASHBOARD_ORIGIN=http://127.0.0.1:3001` for CORS)
-- `pnpm build` needs `NEXT_PUBLIC_API_URL` set: Next inlines it into the bundle at build time
-- `docker compose -f infra/docker/docker-compose.yml up -d --wait`: start infra, wait until healthy
-- `docker compose -f infra/docker/docker-compose.yml down`: stop infra (add `-v` to wipe data)
+- `pnpm test`: every package's tests (fakes only; no Docker needed)
+- `pnpm build`: full build, dependency order; needs `NEXT_PUBLIC_API_URL` set (Next inlines it
+  into the browser bundle at build time)
+- One app only: `pnpm --env-file=.env --filter @notifyx/<api|worker|dashboard> dev` (build
+  `@notifyx/infrastructure` first). Readable logs: append `| pnpm --filter @notifyx/api exec pino-pretty`
+- CI (`.github/workflows/ci.yml`) runs format:check, lint, typecheck, test and build on every push
+  to main and every pull request
 
 ## Conventions
 

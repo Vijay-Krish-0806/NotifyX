@@ -111,6 +111,8 @@ Named volumes: `postgres-data`, `redis-data`, `kafka-data` (prefixed `notifyx_` 
 
 ## Environment variables
 
+Local values for all of them live in `.env.example` (copy to `.env`, which is git-ignored). `pnpm dev` and `pnpm infra:*` load `.env`; each app validates only what it uses. Production never reads a file: the platform injects real variables.
+
 | Name                       | Used by                | Default         | Notes                                                                                                                                            |
 | -------------------------- | ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `POSTGRES_USER`            | compose (postgres)     | `notifyx`       | Dev-only default                                                                                                                                 |
@@ -126,6 +128,18 @@ Named volumes: `postgres-data`, `redis-data`, `kafka-data` (prefixed `notifyx_` 
 | `DASHBOARD_ORIGIN`         | api                    | none (required) | The one browser origin CORS allows, e.g. `http://127.0.0.1:3001`. Exact origin: no path, no trailing slash                                       |
 | `NEXT_PUBLIC_API_URL`      | dashboard (build time) | none (required) | API base URL, e.g. `http://127.0.0.1:3000`. Inlined into the browser bundle at `next build`: public, never a secret; changing it needs a rebuild |
 | `WORKER_CHECK_INTERVAL_MS` | worker                 | `30000`         | 1000–600000. How often the worker's dependency monitor checks Postgres and Kafka; it logs only changes of state                                  |
+
+## Continuous integration
+
+`.github/workflows/ci.yml`, on every push to `main` and every pull request:
+format:check → lint → typecheck → test → build, on `ubuntu-latest` with Node from `.node-version`
+and pnpm from `packageManager`. Read-only token (`permissions: contents: read`); superseded runs
+are cancelled.
+
+| Action           | Version | Pinned commit                                                                                           |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| actions/checkout | v7.0.1  | `3d3c42e5aac5ba805825da76410c181273ba90b1`                                                              |
+| pnpm/setup       | v3.2.0  | `731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1` (installs pnpm + Node, frozen-lockfile install, store cache) |
 
 ## Tables
 

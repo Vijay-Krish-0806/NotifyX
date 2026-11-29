@@ -1,0 +1,54 @@
+# Continuous integration: every push to main and every pull request must pass the same checks
+# you run locally (CLAUDE.md "Commands"). A red build means "do not merge".
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: this workflow only reads the code. A compromised step cannot push commits,
+# create releases or touch issues with the job's token.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run still going for the older one: nobody needs
+# the result of a commit that has already been superseded.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The dashboard's build inlines this into the browser bundle and refuses to build without
+      # it (apps/dashboard/lib/env.ts). CI never calls the API; any valid URL will do.
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:3000
+    steps:
+      # Third-party actions are pinned to a full commit SHA, not a tag: a tag can be moved to
+      # different code by whoever controls the repository, a commit SHA cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The job never pushes, so do not leave the token in the checkout's git config.
+          persist-credentials: false
+
+      # Installs pnpm (the exact version from package.json "packageManager"), Node.js (the
+      # exact version from .node-version, the same one used locally), restores the pnpm store
+      # cache, and runs `pnpm install --frozen-lockfile`: the install must match
+      # pnpm-lock.yaml exactly, or the job fails instead of silently resolving new versions.
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          require-lockfile: true
+
+      # Cheapest checks first, so a formatting slip fails in seconds.
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      # Unit and end-to-end tests run against fakes, so no Docker services are needed here.
+      # Integration tests against real Postgres, Redis and Kafka arrive with Testcontainers (M2).
+      - run: pnpm test
+      - run: pnpm build

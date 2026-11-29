@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "nest build",
-    "dev": "nest start --watch",
+    "build": "node ../../scripts/clean.mjs dist && nest build",
+    "dev": "pnpm run --stream \"/^dev:/\"",
+    "dev:compile": "nest build --watch",
+    "dev:run": "node --watch --watch-preserve-output dist/main.js",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
