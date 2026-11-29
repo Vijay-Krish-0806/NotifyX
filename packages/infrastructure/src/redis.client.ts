@@ -17,8 +17,11 @@ import {
 } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { createClient } from 'redis';
-import { APP_CONFIG } from '../config/app-config.module.js';
-import type { AppConfig } from '../config/config.schema.js';
+import {
+  INFRASTRUCTURE_OPTIONS,
+  type InfrastructureOptions,
+  requireSection,
+} from './infrastructure-options.js';
 import { CONNECT_TIMEOUT_MS } from './connection-timeouts.js';
 
 @Injectable()
@@ -30,11 +33,12 @@ export class RedisClient implements OnApplicationBootstrap, OnApplicationShutdow
   private shuttingDown = false;
 
   constructor(
-    @Inject(APP_CONFIG) config: AppConfig,
+    @Inject(INFRASTRUCTURE_OPTIONS) options: InfrastructureOptions,
     @InjectPinoLogger(RedisClient.name) private readonly logger: PinoLogger,
   ) {
+    const { url } = requireSection(options.redis, 'redis');
     this.client = createClient({
-      url: config.redis.url,
+      url,
       socket: { connectTimeout: CONNECT_TIMEOUT_MS },
       // By default, commands sent while disconnected wait in a queue until Redis is back.
       // For a cache or rate limiter, waiting is worse than failing: the HTTP request would

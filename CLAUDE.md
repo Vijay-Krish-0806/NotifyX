@@ -59,6 +59,9 @@ Run from the repo root (pnpm 12, Node 26):
 - `pnpm typecheck`: `typecheck` script in every workspace package
 - `pnpm format` / `pnpm format:check`: Prettier write / verify
 - `pnpm test` / `pnpm build`: `test` / `build` script in every workspace package
+- `pnpm --filter @notifyx/infrastructure dev`: rebuild the shared package on change. The
+  apps load its compiled `dist/`, so run this alongside an app's `dev` (until step 7's `pnpm dev`)
+- `pnpm --filter @notifyx/worker dev`: worker in watch mode (needs the worker env vars)
 - `pnpm --filter @notifyx/api dev`: API in watch mode (needs the api env vars listed in
   `docs/ARCHITECTURE.md`; infra must be up for `/health/ready`); append
   `| pnpm --filter @notifyx/api exec pino-pretty` for readable logs

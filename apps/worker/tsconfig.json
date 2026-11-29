@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // NestJS resolves constructor dependencies from the parameter types that TypeScript
+    // records at compile time. Both flags are required for that.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "outDir": "dist"
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

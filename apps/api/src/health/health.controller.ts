@@ -12,9 +12,7 @@
  */
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, type HealthCheckResult, HealthCheckService } from '@nestjs/terminus';
-import { KafkaAdminClient } from '../infrastructure/kafka-admin.client.js';
-import { PostgresClient } from '../infrastructure/postgres.client.js';
-import { RedisClient } from '../infrastructure/redis.client.js';
+import { KafkaAdminClient, PostgresClient, RedisClient } from '@notifyx/infrastructure';
 import { DependencyChecks } from './dependency-checks.js';
 
 // Shared with the logger config, which skips request logs for probe paths.

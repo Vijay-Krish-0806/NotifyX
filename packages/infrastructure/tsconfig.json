@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The clients are Nest providers: @Injectable() and @Inject() need decorator support, and
+    // Nest reads constructor parameter types from the metadata TypeScript emits.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src"]
+}

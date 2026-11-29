@@ -17,6 +17,7 @@
  *
  * Nothing else in the codebase reads process.env. Everyone else receives the typed AppConfig.
  */
+import { databaseUrlSetting, kafkaBrokersSetting, redisUrlSetting } from '@notifyx/infrastructure';
 import { z } from 'zod';
 
 // `as const` keeps these as literal types ('development' | 'test' | ...), not plain string[],
@@ -29,8 +30,6 @@ const MAX_TCP_PORT = 65_535;
 // Kubernetes' default 30s grace period, leaving time to finish requests and close clients.
 const DEFAULT_SHUTDOWN_DRAIN_MS = 5_000;
 const MAX_SHUTDOWN_DRAIN_MS = 60_000;
-// One Kafka bootstrap address: host:port, e.g. 127.0.0.1:9094 or kafka:9092.
-const KAFKA_BROKER_ADDRESS = /^[^\s:,]+:\d{1,5}$/;
 
 /**
  * The rules for each variable. z.object() keeps only the keys listed here, so the hundreds of
@@ -51,14 +50,10 @@ const environmentSchema = z.object({
   // Connection strings are required with no default: a default would let a production
   // deploy with a missing variable quietly connect to a developer's local database.
   // DATABASE_URL contains the password, which is one more reason issues never echo values.
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
-  // Comma-separated, because an environment variable can only hold one string:
-  // "kafka-1:9092,kafka-2:9092" becomes ['kafka-1:9092', 'kafka-2:9092'].
-  KAFKA_BROKERS: z
-    .string()
-    .transform((value) => value.split(',').map((broker) => broker.trim()))
-    .pipe(z.array(z.string().regex(KAFKA_BROKER_ADDRESS)).min(1)),
+  // The rules live in @notifyx/infrastructure so the API and the worker apply the same ones.
+  DATABASE_URL: databaseUrlSetting,
+  REDIS_URL: redisUrlSetting,
+  KAFKA_BROKERS: kafkaBrokersSetting,
 
   // How long the API keeps answering after SIGTERM while readiness already reports
   // "shutting down". Load balancers poll readiness, so they need a few seconds to notice and

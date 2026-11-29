@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
 import { APP_CONFIG } from '../config/app-config.module.js';
 import type { AppConfig } from '../config/config.schema.js';
-import { InfrastructureModule } from '../infrastructure/infrastructure.module.js';
 import { DependencyChecks } from './dependency-checks.js';
 import { HealthController } from './health.controller.js';
 
@@ -25,7 +24,6 @@ import { HealthController } from './health.controller.js';
         logger: false,
       }),
     }),
-    InfrastructureModule,
   ],
   controllers: [HealthController],
   providers: [DependencyChecks],

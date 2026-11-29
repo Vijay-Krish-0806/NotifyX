@@ -13,9 +13,7 @@ import { Logger } from 'nestjs-pino';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import type { AppConfig } from '../src/config/config.schema.js';
-import { KafkaAdminClient } from '../src/infrastructure/kafka-admin.client.js';
-import { PostgresClient } from '../src/infrastructure/postgres.client.js';
-import { RedisClient } from '../src/infrastructure/redis.client.js';
+import { KafkaAdminClient, PostgresClient, RedisClient } from '@notifyx/infrastructure';
 
 export const TEST_CONFIG: AppConfig = {
   nodeEnv: 'test',

@@ -10,14 +10,17 @@
  * node-postgres creates connections lazily: `new Pool()` does not connect. So the API starts
  * even if Postgres is down, and the first query (or readiness check) finds out.
  *
- * M2 moves database access into packages/infrastructure behind ports, and Prisma 7's
- * adapter (@prisma/adapter-pg) runs on this same `pg` driver.
+ * In M2 the Prisma repositories join this package behind ports, and Prisma 7's adapter
+ * (@prisma/adapter-pg) runs on this same `pg` driver.
  */
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import pg from 'pg';
-import { APP_CONFIG } from '../config/app-config.module.js';
-import type { AppConfig } from '../config/config.schema.js';
+import {
+  INFRASTRUCTURE_OPTIONS,
+  type InfrastructureOptions,
+  requireSection,
+} from './infrastructure-options.js';
 import { CONNECT_TIMEOUT_MS } from './connection-timeouts.js';
 
 @Injectable()
@@ -25,11 +28,12 @@ export class PostgresClient implements OnApplicationShutdown {
   private readonly pool: pg.Pool;
 
   constructor(
-    @Inject(APP_CONFIG) config: AppConfig,
+    @Inject(INFRASTRUCTURE_OPTIONS) options: InfrastructureOptions,
     @InjectPinoLogger(PostgresClient.name) private readonly logger: PinoLogger,
   ) {
+    const { url } = requireSection(options.postgres, 'postgres');
     this.pool = new pg.Pool({
-      connectionString: config.database.url,
+      connectionString: url,
       connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
     });
 

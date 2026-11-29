@@ -1,9 +1,13 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { InfrastructureModule } from '@notifyx/infrastructure';
 import { LoggerModule } from 'nestjs-pino';
 import { APP_CONFIG, AppConfigModule } from './config/app-config.module.js';
 import type { AppConfig } from './config/config.schema.js';
 import { HealthModule } from './health/health.module.js';
 import { buildLoggerParams } from './logging/logger-params.js';
+
+// Shows up in broker logs and metrics, so you can tell the API's connections from the worker's.
+const KAFKA_CLIENT_ID = 'notifyx-api';
 
 /**
  * The root module: the "composition root", the one place where the app is assembled from
@@ -32,6 +36,13 @@ export class AppModule {
         LoggerModule.forRootAsync({
           inject: [APP_CONFIG],
           useFactory: (appConfig: AppConfig) => buildLoggerParams(appConfig),
+        }),
+
+        // One set of clients for the whole process: the Postgres pool, Redis and Kafka.
+        InfrastructureModule.forRoot({
+          postgres: { url: config.database.url },
+          redis: { url: config.redis.url },
+          kafka: { brokers: config.kafka.brokers, clientId: KAFKA_CLIENT_ID },
         }),
 
         HealthModule,

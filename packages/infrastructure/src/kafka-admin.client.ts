@@ -1,6 +1,6 @@
 /**
- * A Kafka Admin client (@platformatic/kafka 2.20.0), used here only to check that the broker
- * answers. M5 adds the producer and consumer behind ports.
+ * A Kafka Admin client (@platformatic/kafka 2.20.0), used for now only to check that the
+ * broker answers (API readiness, worker monitor). M5 adds the producer and consumer here.
  *
  * How a Kafka client connects (the step 2 compose file sets this up):
  *   1. Connect to any bootstrap address from KAFKA_BROKERS.
@@ -10,22 +10,23 @@
  */
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { Admin } from '@platformatic/kafka';
-import { APP_CONFIG } from '../config/app-config.module.js';
-import type { AppConfig } from '../config/config.schema.js';
+import {
+  INFRASTRUCTURE_OPTIONS,
+  type InfrastructureOptions,
+  requireSection,
+} from './infrastructure-options.js';
 import { CONNECT_TIMEOUT_MS } from './connection-timeouts.js';
-
-// Shows up in broker logs and metrics, so you can tell which application a connection is.
-const KAFKA_CLIENT_ID = 'notifyx-api';
 
 @Injectable()
 export class KafkaAdminClient implements OnApplicationShutdown {
   private readonly admin: Admin;
 
-  constructor(@Inject(APP_CONFIG) config: AppConfig) {
+  constructor(@Inject(INFRASTRUCTURE_OPTIONS) options: InfrastructureOptions) {
+    const { brokers, clientId } = requireSection(options.kafka, 'kafka');
     // Constructing does not connect; the first request does.
     this.admin = new Admin({
-      clientId: KAFKA_CLIENT_ID,
-      bootstrapBrokers: [...config.kafka.brokers],
+      clientId,
+      bootstrapBrokers: [...brokers],
       connectTimeout: CONNECT_TIMEOUT_MS,
     });
   }

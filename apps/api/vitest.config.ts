@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
@@ -6,6 +7,15 @@ export default defineConfig({
   // metadata Nest's dependency injection reads behave the same in tests as at runtime
   // (the approach in the NestJS SWC recipe).
   plugins: [swc.vite({ module: { type: 'es6' } })],
+  resolve: {
+    alias: {
+      // At runtime Node loads the package's compiled dist/. Tests use its TypeScript source
+      // instead, so they always run the current code and never depend on a fresh build.
+      '@notifyx/infrastructure': fileURLToPath(
+        new URL('../../packages/infrastructure/src/index.ts', import.meta.url),
+      ),
+    },
+  },
   test: {
     include: ['src/**/*.spec.ts', 'test/**/*.e2e-spec.ts'],
   },

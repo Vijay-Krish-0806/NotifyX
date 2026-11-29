@@ -50,7 +50,10 @@ if (parsed.success) {
   //   {"level":60,"issues":["NODE_ENV: Invalid option: ..."],"msg":"Invalid configuration, ..."}
   // Level 60 is "fatal" in pino's numeric levels (trace 10, debug 20, info 30, warn 40,
   // error 50, fatal 60).
-  pino().fatal({ issues: parsed.issues }, 'Invalid configuration, refusing to start');
+  pino({ name: 'notifyx-api' }).fatal(
+    { issues: parsed.issues },
+    'Invalid configuration, refusing to start',
+  );
   // exitCode instead of process.exit(): Node finishes writing pending output (the log line
   // above) and then exits with 1, the conventional "application error" code. A crash loop
   // with exit 1 right after a deploy usually means configuration.

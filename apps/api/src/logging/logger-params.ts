@@ -49,6 +49,8 @@ export function buildLoggerParams(config: AppConfig): Params {
       // Lines below this level are dropped. Configurable, so production can run at 'info'
       // and one environment can switch to 'debug' without a code change.
       level: config.log.level,
+      // Added to every line, so API and worker logs can be told apart once they share a store.
+      name: 'notifyx-api',
 
       // Called once per request, before the handler runs. The returned value becomes req.id
       // on every log line of the request; we also send it back as a response header.
