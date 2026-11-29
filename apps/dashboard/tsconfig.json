@@ -1,0 +1,28 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The browser has a DOM; the Node apps do not, so only this package adds it.
+    "lib": ["es2024", "dom", "dom.iterable"],
+    // Next's bundler (Turbopack) resolves imports, not Node. "bundler" resolution matches
+    // that: no `.js` extensions in imports, and package `exports` read the way bundlers do.
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    // Next compiles the code; tsc only type-checks it.
+    "noEmit": true,
+    "declaration": false,
+    "incremental": true,
+    "allowJs": false,
+    "plugins": [{ "name": "next" }],
+    // `@/components/...` instead of `../../components/...`. shadcn/ui expects this alias.
+    "paths": { "@/*": ["./*"] }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
+}

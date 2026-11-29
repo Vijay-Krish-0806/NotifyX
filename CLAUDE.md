@@ -65,6 +65,9 @@ Run from the repo root (pnpm 12, Node 26):
 - `pnpm --filter @notifyx/api dev`: API in watch mode (needs the api env vars listed in
   `docs/ARCHITECTURE.md`; infra must be up for `/health/ready`); append
   `| pnpm --filter @notifyx/api exec pino-pretty` for readable logs
+- `pnpm --filter @notifyx/dashboard dev`: dashboard on http://127.0.0.1:3001 (needs
+  `NEXT_PUBLIC_API_URL`; the API needs `DASHBOARD_ORIGIN=http://127.0.0.1:3001` for CORS)
+- `pnpm build` needs `NEXT_PUBLIC_API_URL` set: Next inlines it into the bundle at build time
 - `docker compose -f infra/docker/docker-compose.yml up -d --wait`: start infra, wait until healthy
 - `docker compose -f infra/docker/docker-compose.yml down`: stop infra (add `-v` to wipe data)
 

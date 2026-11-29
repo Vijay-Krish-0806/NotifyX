@@ -13,6 +13,7 @@ import { Logger } from 'nestjs-pino';
 import { pino } from 'pino';
 import { AppModule } from './app.module.js';
 import { type AppConfig, parseConfig } from './config/config.schema.js';
+import { buildCorsOptions } from './http/cors.js';
 
 async function bootstrap(config: AppConfig): Promise<void> {
   // bufferLogs: Nest writes its own startup messages ("Mapped {/health/live, GET} route")
@@ -21,8 +22,12 @@ async function bootstrap(config: AppConfig): Promise<void> {
   //
   // NestApplicationContextOptions is declared as a class but holds only optional data fields;
   // Nest's documented usage is a plain object literal, so the class-instance rule does not apply.
+  // `cors`: which browser origins may read our responses (see src/http/cors.ts).
   // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
-  const app = await NestFactory.create(AppModule.register(config), { bufferLogs: true });
+  const app = await NestFactory.create(AppModule.register(config), {
+    bufferLogs: true,
+    cors: buildCorsOptions(config),
+  });
   app.useLogger(app.get(Logger));
 
   // Graceful shutdown. On a deploy, the orchestrator sends SIGTERM and waits a grace period

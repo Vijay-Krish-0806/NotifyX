@@ -32,6 +32,27 @@ const DEFAULT_SHUTDOWN_DRAIN_MS = 5_000;
 const MAX_SHUTDOWN_DRAIN_MS = 60_000;
 
 /**
+ * A browser origin: scheme://host[:port], nothing else. The browser's Origin header never has a
+ * path or a trailing slash, and CORS compares the two strings exactly, so
+ * 'http://127.0.0.1:3001/' would silently block every request. Rejecting it here turns that
+ * silent failure into a clear boot error.
+ */
+const originSetting = z.string().refine(isHttpOrigin, {
+  error: 'Must be an origin like http://127.0.0.1:3001 (no path, no trailing slash)',
+});
+
+/**
+ * One check instead of z.url() plus a refinement: zod runs refinements even after the URL check
+ * has failed, which gave two messages for one mistake, and `new URL('*')` would have thrown
+ * instead of reporting an issue. URL.canParse() first makes the check safe for any string.
+ */
+function isHttpOrigin(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value;
+}
+
+/**
  * The rules for each variable. z.object() keeps only the keys listed here, so the hundreds of
  * unrelated variables in process.env (PATH, HOME, ...) are ignored rather than rejected.
  *
@@ -54,6 +75,10 @@ const environmentSchema = z.object({
   DATABASE_URL: databaseUrlSetting,
   REDIS_URL: redisUrlSetting,
   KAFKA_BROKERS: kafkaBrokersSetting,
+
+  // The one browser origin allowed to call the API (see src/http/cors.ts). Required: the
+  // dashboard's address differs per environment, and a wrong default would block it.
+  DASHBOARD_ORIGIN: originSetting,
 
   // How long the API keeps answering after SIGTERM while readiness already reports
   // "shutting down". Load balancers poll readiness, so they need a few seconds to notice and
@@ -81,6 +106,7 @@ export interface AppConfig {
   readonly database: { readonly url: string };
   readonly redis: { readonly url: string };
   readonly kafka: { readonly brokers: readonly string[] };
+  readonly dashboard: { readonly origin: string };
   readonly shutdown: { readonly drainMs: number };
 }
 
@@ -128,6 +154,7 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ConfigParseResult {
       database: Object.freeze({ url: values.DATABASE_URL }),
       redis: Object.freeze({ url: values.REDIS_URL }),
       kafka: Object.freeze({ brokers: Object.freeze(values.KAFKA_BROKERS) }),
+      dashboard: Object.freeze({ origin: values.DASHBOARD_ORIGIN }),
       shutdown: Object.freeze({ drainMs: values.SHUTDOWN_DRAIN_MS }),
     }),
   };

@@ -13,6 +13,7 @@ import { Logger } from 'nestjs-pino';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import type { AppConfig } from '../src/config/config.schema.js';
+import { buildCorsOptions } from '../src/http/cors.js';
 import { KafkaAdminClient, PostgresClient, RedisClient } from '@notifyx/infrastructure';
 
 export const TEST_CONFIG: AppConfig = {
@@ -23,6 +24,7 @@ export const TEST_CONFIG: AppConfig = {
   database: { url: 'postgresql://test:test@127.0.0.1:1/test' },
   redis: { url: 'redis://127.0.0.1:1' },
   kafka: { brokers: ['127.0.0.1:1'] },
+  dashboard: { origin: 'http://127.0.0.1:3001' },
   shutdown: { drainMs: 0 },
 };
 
@@ -63,9 +65,13 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     .useValue(kafka)
     .compile();
 
+  // Same CORS options as main.ts, so the CORS tests check the production settings.
   // Options class has only optional data fields; a literal is Nest's documented usage.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
-  const app = moduleRef.createNestApplication<INestApplication<App>>({ bufferLogs: true });
+  const app = moduleRef.createNestApplication<INestApplication<App>>({
+    bufferLogs: true,
+    cors: buildCorsOptions(config),
+  });
   app.useLogger(app.get(Logger));
   await app.init();
 

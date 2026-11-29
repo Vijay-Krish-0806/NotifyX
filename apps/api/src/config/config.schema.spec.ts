@@ -8,6 +8,7 @@ const REQUIRED_ENV = {
   DATABASE_URL: 'postgresql://user:pass@127.0.0.1:5433/db',
   REDIS_URL: 'redis://127.0.0.1:6379',
   KAFKA_BROKERS: '127.0.0.1:9094',
+  DASHBOARD_ORIGIN: 'http://127.0.0.1:3001',
 } as const;
 
 describe('parseConfig', () => {
@@ -23,6 +24,7 @@ describe('parseConfig', () => {
         database: { url: REQUIRED_ENV.DATABASE_URL },
         redis: { url: REQUIRED_ENV.REDIS_URL },
         kafka: { brokers: ['127.0.0.1:9094'] },
+        dashboard: { origin: 'http://127.0.0.1:3001' },
         shutdown: { drainMs: 5000 },
       },
     });
@@ -41,7 +43,7 @@ describe('parseConfig', () => {
     expect(result.success && Object.isFrozen(result.config.kafka.brokers)).toBe(true);
   });
 
-  it.each(['NODE_ENV', 'DATABASE_URL', 'REDIS_URL', 'KAFKA_BROKERS'] as const)(
+  it.each(['NODE_ENV', 'DATABASE_URL', 'REDIS_URL', 'KAFKA_BROKERS', 'DASHBOARD_ORIGIN'] as const)(
     'reports a missing %s by name',
     (name) => {
       // Copy every variable except `name`.
@@ -86,11 +88,23 @@ describe('parseConfig', () => {
     },
   );
 
+  it.each(['http://127.0.0.1:3001/', 'http://127.0.0.1:3001/status', 'ftp://127.0.0.1:3001', '*'])(
+    'rejects DASHBOARD_ORIGIN=%j (must be a bare origin)',
+    (origin) => {
+      const result = parseConfig({ ...REQUIRED_ENV, DASHBOARD_ORIGIN: origin });
+
+      expect(!result.success && result.issues).toEqual([
+        expect.stringMatching(/^DASHBOARD_ORIGIN: /),
+      ]);
+    },
+  );
+
   it('reports every invalid variable at once, not just the first', () => {
     const result = parseConfig({ API_PORT: 'abc', LOG_LEVEL: 'loud' });
 
-    // NODE_ENV, DATABASE_URL, REDIS_URL and KAFKA_BROKERS missing; API_PORT and LOG_LEVEL invalid.
-    expect(!result.success && result.issues.length).toBe(6);
+    // NODE_ENV, DATABASE_URL, REDIS_URL, KAFKA_BROKERS and DASHBOARD_ORIGIN missing;
+    // API_PORT and LOG_LEVEL invalid.
+    expect(!result.success && result.issues.length).toBe(7);
   });
 
   it('never echoes the rejected value in an issue', () => {
