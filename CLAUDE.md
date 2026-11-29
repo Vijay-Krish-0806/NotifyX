@@ -11,7 +11,7 @@ Living reference (versions, tables, topics, Redis keys, endpoints, env vars): `d
 
 ## Current milestone
 
-**M1: Foundation + infra.** Update this line when a milestone closes.
+**M2: Domain + database.** Update this line when a milestone closes. (M1 closed 2026-11-29, tag `m1`.)
 
 ## Working model
 
