@@ -35,6 +35,17 @@ Pinned exactly in `package.json` / `pnpm-lock.yaml`.
 | reflect-metadata / rxjs                         | 0.2.2 / 7.8.2           | Nest peer dependencies                                                              |
 | @nestjs/terminus                                | 12.2.0                  | Readiness checks; custom indicators, `degradedOnFailure()` for Kafka, SIGTERM drain |
 
+### packages/core (`@notifyx/core`)
+
+The domain: entities, the delivery state machine, use cases, ports. **No runtime dependencies**,
+not even Node.js: `tsconfig.json` sets `rootDir: "src"` (importing a file outside it fails with
+TS6059) and `tsconfig.build.json` sets `types: []` (Node globals such as `process` don't
+compile). Same `exports` layout as infrastructure: TypeScript reads `src/`, Node runs `dist/`.
+
+| Package | Version | Note                                                              |
+| ------- | ------- | ----------------------------------------------------------------- |
+| vitest  | 5.1.2   | Dev only; plain TypeScript tests, no SWC (core has no decorators) |
+
 ### packages/infrastructure (`@notifyx/infrastructure`)
 
 Shared by api and worker. Compiled with `tsc` to `dist/`; its `exports` point TypeScript at

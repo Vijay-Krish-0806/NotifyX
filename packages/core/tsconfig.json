@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    // Part of the dependency rule: TypeScript refuses to compile a file that imports anything
+    // outside src/ (error TS6059). Without it, a relative path such as
+    // '../../infrastructure/src/postgres.client.js' would slip core past the lint rule, which
+    // only sees import names, not where they lead.
+    "rootDir": "src"
+  },
+  "include": ["src"]
+}

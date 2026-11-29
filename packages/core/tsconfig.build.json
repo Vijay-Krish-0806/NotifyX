@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The domain runs anywhere: API, worker, a test, a future CLI. So the shipped code gets no
+    // Node.js globals: `process.env` or `Buffer` in core is a compile error here, which forces
+    // configuration and I/O to come in through ports. (Test files are excluded: the test
+    // runner's own types bring Node's in, so this check lives in the build config.)
+    "types": []
+  },
+  "exclude": ["src/**/*.spec.ts"]
+}
