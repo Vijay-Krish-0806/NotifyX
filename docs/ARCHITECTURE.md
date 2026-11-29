@@ -44,6 +44,11 @@ relative imports in `packages/core/src` (spec files may also import `vitest`) an
 TS6059) and `tsconfig.build.json` sets `types: []` (Node globals such as `process` don't
 compile). Same `exports` layout as infrastructure: TypeScript reads `src/`, Node runs `dist/`.
 
+Ports defined so far (implemented in `packages/infrastructure`, M2 step 7): `UnitOfWork`
+(`run(work)` with transaction-bound `notifications` and `deliveries` repositories),
+`NotificationRepository`, `DeliveryRepository` (`save` = insert, or update guarded by the
+loaded status), `IdGenerator` (UUIDv7), `Clock`.
+
 | Package | Version | Note                                                              |
 | ------- | ------- | ----------------------------------------------------------------- |
 | vitest  | 5.1.2   | Dev only; plain TypeScript tests, no SWC (core has no decorators) |

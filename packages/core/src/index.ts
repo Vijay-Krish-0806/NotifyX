@@ -4,8 +4,40 @@
  *
  * Core depends on nothing outside itself, not even Node.js. Adapters in
  * @notifyx/infrastructure depend on core, never the other way round: that direction is the
- * dependency rule. tsconfig.json's rootDir already stops core reaching outside src/.
+ * dependency rule, enforced in eslint.config.js and by tsconfig rootDir and `types: []`.
  */
-export { InvalidDeliveryTransitionError } from './delivery/delivery-errors.js';
+export { Channel } from './delivery/channel.js';
+export {
+  Delivery,
+  type DeliveryEvent,
+  type DeliverySnapshot,
+  type NewDelivery,
+  type StatusChange,
+} from './delivery/delivery.js';
+export {
+  DeliveryConcurrentUpdateError,
+  InvalidDeliveryTransitionError,
+} from './delivery/delivery-errors.js';
 export { assertTransition, DeliveryStatus } from './delivery/delivery-status.js';
 export { DomainError } from './errors/domain-error.js';
+export { type IdempotencyRecord, type Notification } from './notification/notification.js';
+export { type Clock } from './ports/clock.js';
+export { type DeliveryRepository } from './ports/delivery-repository.js';
+export { type IdGenerator } from './ports/id-generator.js';
+export { type NotificationRepository } from './ports/notification-repository.js';
+export { type TransactionalRepositories, type UnitOfWork } from './ports/unit-of-work.js';
+export {
+  type DeliveryEventId,
+  type DeliveryId,
+  type EndUserId,
+  type NotificationId,
+  type OrganizationId,
+  type TemplateVersionId,
+  toDeliveryEventId,
+  toDeliveryId,
+  toEndUserId,
+  toNotificationId,
+  toOrganizationId,
+  toTemplateVersionId,
+} from './shared/ids.js';
+export { type JsonObject, type JsonValue } from './shared/json.js';
