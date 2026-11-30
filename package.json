@@ -20,7 +20,9 @@
     "db:generate": "pnpm --filter @notifyx/infrastructure run db:generate",
     "db:migrate": "pnpm --env-file=.env --filter @notifyx/infrastructure run db:migrate",
     "db:deploy": "pnpm --env-file=.env --filter @notifyx/infrastructure run db:deploy",
-    "db:status": "pnpm --env-file=.env --filter @notifyx/infrastructure run db:status"
+    "db:status": "pnpm --env-file=.env --filter @notifyx/infrastructure run db:status",
+    "db:seed": "pnpm --env-file=.env --filter @notifyx/infrastructure run db:seed",
+    "db:studio": "pnpm --env-file=.env --filter @notifyx/infrastructure run db:studio"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

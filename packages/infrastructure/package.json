@@ -16,7 +16,9 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma generate && prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:status": "prisma migrate status"
+    "db:status": "prisma migrate status",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio"
   },
   "dependencies": {
     "@platformatic/kafka": "2.20.0",
@@ -35,7 +37,8 @@
     "pino-http": "11.0.0",
     "prisma": "7.10.1",
     "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "tsx": "4.23.15"
   },
   "peerDependencies": {
     "@nestjs/common": "^12.0.0",

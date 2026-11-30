@@ -68,7 +68,8 @@ First time: `pnpm install` (its postinstall generates the Prisma client), `cp .e
 - `pnpm test`: every package's tests (fakes only; no Docker needed)
 - `pnpm db:migrate --name <change>`: after editing `prisma/schema.prisma`, generate the client and
   create + apply a migration. Add `--create-only` to hand-edit the SQL first (CHECKs). `pnpm db:deploy`
-  applies pending migrations; `pnpm db:status` compares; `pnpm db:generate` regenerates the client
+  applies pending migrations; `pnpm db:status` compares; `pnpm db:generate` regenerates the client; `pnpm db:seed` loads demo
+  data (safe to rerun); `pnpm db:studio` browses the data in the browser (Prisma Studio)
 - `pnpm build`: full build, dependency order; needs `NEXT_PUBLIC_API_URL` set (Next inlines it
   into the browser bundle at build time)
 - One app only: `pnpm --env-file=.env --filter @notifyx/<api|worker|dashboard> dev` (build

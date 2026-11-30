@@ -63,6 +63,7 @@ Vitest in each app aliases it to `src/`.
 | ------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | pg / @types/pg                                          | 8.23.1 / 8.23.1  | Postgres pool; same driver Prisma 7's `@prisma/adapter-pg` uses                                                                                                                                                                            |
 | prisma (CLI, dev) / @prisma/client / @prisma/adapter-pg | 7.10.1           | **Exception:** npm `latest` for the `prisma` CLI is 8.0.0-rc.36 (release candidate); 7.10.1 is the latest stable. `engines` accepts Node >=24. Only `@prisma/engines` may run its install script (downloads the schema engine for migrate) |
+| tsx                                                     | 4.23.15          | Dev only; runs `src/database/seed.ts` for `prisma db seed`. Its `esbuild` install script is denied (pnpm already installs the platform binary)                                                                                             |
 | redis (node-redis)                                      | 6.4.0            | `disableOfflineQueue: true`; connect not awaited at boot (it retries until reachable)                                                                                                                                                      |
 | @platformatic/kafka                                     | 2.20.0           | Admin client for metadata checks; supports Kafka 3.5.0–4.2.0                                                                                                                                                                               |
 | zod                                                     | 4.6.7            | Shared setting rules: `databaseUrlSetting`, `redisUrlSetting`, `kafkaBrokersSetting`                                                                                                                                                       |
@@ -183,6 +184,11 @@ tenant. Composite indexes lead with `organization_id`.
 | `deliveries`        | One channel of a notification; `status` enum                                           | unique `(organization_id, notification_id, channel)`                                                  |                                                     | M2    |
 | `delivery_events`   | Status timeline, append-only                                                           | index `(organization_id, delivery_id, created_at)`                                                    | `from_status IS DISTINCT FROM to_status`            | M2    |
 | `delivery_attempts` | One row per send attempt; `outcome` enum                                               | unique `(organization_id, delivery_id, attempt_no)`                                                   | `attempt_no >= 1`, `latency_ms >= 0`                | M2    |
+
+**Seed** (`pnpm db:seed`, `src/database/seed.ts`): fixed-ID upserts, safe to rerun; refuses unless
+`NODE_ENV` is `development` or `test`. Creates Acme Shop (`pro`) and Globex (`free`); end users Asha
+(`user-42`) and Ravi (`user-43`) at Acme and `user-42` at Globex; Acme's `order-shipped` templates
+for email and SMS, version 1. No members, API keys, provider configs, notifications or deliveries.
 
 Not yet: `outbox_events` (M5), `inbox_messages` (M9). `_prisma_migrations` is Prisma's own history table.
 

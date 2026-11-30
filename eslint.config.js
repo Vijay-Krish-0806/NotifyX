@@ -34,14 +34,7 @@ export default defineConfig(
     languageOptions: {
       globals: globals.node,
       parserOptions: {
-        projectService: {
-          // Config files outside every tsconfig's `include`. Listing them lets type-aware rules
-          // check them instead of failing on "file not in any project".
-          allowDefaultProject: ['packages/infrastructure/prisma.config.ts'],
-          // Their compiler settings: the shared base (strict, Node types). Without this the default
-          // project has no settings at all, and `process` is an unknown type there.
-          defaultProject: 'tsconfig.base.json',
-        },
+        projectService: true,
         tsconfigRootDir: import.meta.dirname,
       },
     },

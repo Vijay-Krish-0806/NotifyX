@@ -1,4 +1,11 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["src/**/*.spec.ts"]
+  "compilerOptions": {
+    // dist/ mirrors src/ (dist/index.js, not dist/src/index.js), which package.json "exports"
+    // points at.
+    "rootDir": "src"
+  },
+  // Only the package code ships: no tests, no seed script, no Prisma CLI config.
+  "include": ["src"],
+  "exclude": ["src/**/*.spec.ts", "src/database/seed.ts"]
 }

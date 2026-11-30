@@ -8,5 +8,8 @@ allowBuilds:
   '@prisma/engines': true
   # Its preinstall only checks the Node.js version, which `engines` in package.json already does.
   prisma: false
+  # Used by tsx (runs the seed script). Its postinstall only downloads the native binary when the
+  # package manager did not; pnpm already installs it (@esbuild/<platform>) as an optional dependency.
+  esbuild: false
 minimumReleaseAgeExclude:
   - '@types/node@26.6.11'

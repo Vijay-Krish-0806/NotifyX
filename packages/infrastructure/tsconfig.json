@@ -5,8 +5,10 @@
     // Nest reads constructor parameter types from the metadata TypeScript emits.
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
-    "outDir": "dist",
-    "rootDir": "src"
+    "outDir": "dist"
   },
-  "include": ["src"]
+  // prisma.config.ts is checked here (editor, `pnpm typecheck`, lint) but never built: it is read
+  // by the Prisma CLI, not shipped. Outside any tsconfig, editors check it with TypeScript's
+  // defaults, which since TypeScript 6 include no Node types, so `process` is unknown there.
+  "include": ["src", "prisma.config.ts"]
 }

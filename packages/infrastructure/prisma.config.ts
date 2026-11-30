@@ -10,7 +10,12 @@ import { defineConfig } from 'prisma/config';
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
-  migrations: { path: 'prisma/migrations' },
+  migrations: {
+    path: 'prisma/migrations',
+    // Run by `prisma db seed`. tsx runs TypeScript directly; plain Node cannot run the generated
+    // client's source, which imports './enums.js' while the file on disk is enums.ts.
+    seed: 'tsx src/database/seed.ts',
+  },
   datasource: {
     // Not Prisma's env('DATABASE_URL'): that throws when the variable is missing, even for
     // `prisma generate`, which never connects. CI generates the client without any database
