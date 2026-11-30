@@ -10,12 +10,18 @@
     }
   },
   "scripts": {
-    "build": "node ../../scripts/clean.mjs dist && tsc -p tsconfig.build.json",
+    "build": "node ../../scripts/clean.mjs dist && prisma generate && tsc -p tsconfig.build.json",
     "dev:compile": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma generate && prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:status": "prisma migrate status"
   },
   "dependencies": {
     "@platformatic/kafka": "2.20.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "pg": "8.23.1",
     "redis": "6.4.0",
     "zod": "4.6.7"
@@ -27,6 +33,7 @@
     "nestjs-pino": "5.3.2",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
+    "prisma": "7.10.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
   },

@@ -7,6 +7,9 @@ next-env.d.ts
 out/
 coverage/
 *.tsbuildinfo
+# Prisma Client, generated from prisma/schema.prisma by `postinstall` and `build`. Committing it
+# would put thousands of generated lines in every diff and let it drift from the schema.
+packages/infrastructure/src/generated/
 
 # Environment files: never commit secrets. Only the example is tracked.
 .env

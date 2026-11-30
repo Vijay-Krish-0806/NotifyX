@@ -3,5 +3,10 @@ packages:
   - 'packages/*'
 allowBuilds:
   '@swc/core': true
+  # Downloads Prisma's schema engine, the binary that `prisma migrate` uses to diff and apply
+  # schemas. Without it no migration can run.
+  '@prisma/engines': true
+  # Its preinstall only checks the Node.js version, which `engines` in package.json already does.
+  prisma: false
 minimumReleaseAgeExclude:
   - '@types/node@26.6.11'

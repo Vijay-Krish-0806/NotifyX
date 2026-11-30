@@ -16,7 +16,13 @@ const CORE_DEPENDENCY_MESSAGE =
 const CORE_ONLY_RELATIVE = { regex: String.raw`^(?!\.{1,2}/)`, message: CORE_DEPENDENCY_MESSAGE };
 
 export default defineConfig(
-  globalIgnores(['**/dist/', '**/.next/', '**/coverage/']),
+  globalIgnores([
+    '**/dist/',
+    '**/.next/',
+    '**/coverage/',
+    // Prisma Client: generated code, rewritten on every `prisma generate`.
+    'packages/infrastructure/src/generated/',
+  ]),
 
   js.configs.recommended,
 
@@ -28,7 +34,14 @@ export default defineConfig(
     languageOptions: {
       globals: globals.node,
       parserOptions: {
-        projectService: true,
+        projectService: {
+          // Config files outside every tsconfig's `include`. Listing them lets type-aware rules
+          // check them instead of failing on "file not in any project".
+          allowDefaultProject: ['packages/infrastructure/prisma.config.ts'],
+          // Their compiler settings: the shared base (strict, Node types). Without this the default
+          // project has no settings at all, and `process` is an unknown type there.
+          defaultProject: 'tsconfig.base.json',
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },

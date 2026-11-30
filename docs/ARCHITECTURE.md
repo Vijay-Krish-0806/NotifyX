@@ -59,13 +59,14 @@ Shared by api and worker. Compiled with `tsc` to `dist/`; its `exports` point Ty
 `src/` (so typecheck and lint need no build) and Node at `dist/` (so apps need a build to run).
 Vitest in each app aliases it to `src/`.
 
-| Package                      | Version          | Note                                                                                  |
-| ---------------------------- | ---------------- | ------------------------------------------------------------------------------------- |
-| pg / @types/pg               | 8.23.1 / 8.23.1  | Postgres pool; same driver Prisma 7's `@prisma/adapter-pg` uses                       |
-| redis (node-redis)           | 6.4.0            | `disableOfflineQueue: true`; connect not awaited at boot (it retries until reachable) |
-| @platformatic/kafka          | 2.20.0           | Admin client for metadata checks; supports Kafka 3.5.0–4.2.0                          |
-| zod                          | 4.6.7            | Shared setting rules: `databaseUrlSetting`, `redisUrlSetting`, `kafkaBrokersSetting`  |
-| @nestjs/common / nestjs-pino | ^12.0.0 / ^5.3.0 | Peer dependencies (the apps provide them)                                             |
+| Package                                                 | Version          | Note                                                                                                                                                                                                                                       |
+| ------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| pg / @types/pg                                          | 8.23.1 / 8.23.1  | Postgres pool; same driver Prisma 7's `@prisma/adapter-pg` uses                                                                                                                                                                            |
+| prisma (CLI, dev) / @prisma/client / @prisma/adapter-pg | 7.10.1           | **Exception:** npm `latest` for the `prisma` CLI is 8.0.0-rc.36 (release candidate); 7.10.1 is the latest stable. `engines` accepts Node >=24. Only `@prisma/engines` may run its install script (downloads the schema engine for migrate) |
+| redis (node-redis)                                      | 6.4.0            | `disableOfflineQueue: true`; connect not awaited at boot (it retries until reachable)                                                                                                                                                      |
+| @platformatic/kafka                                     | 2.20.0           | Admin client for metadata checks; supports Kafka 3.5.0–4.2.0                                                                                                                                                                               |
+| zod                                                     | 4.6.7            | Shared setting rules: `databaseUrlSetting`, `redisUrlSetting`, `kafkaBrokersSetting`                                                                                                                                                       |
+| @nestjs/common / nestjs-pino                            | ^12.0.0 / ^5.3.0 | Peer dependencies (the apps provide them)                                                                                                                                                                                                  |
 
 ### apps/worker
 
@@ -102,13 +103,13 @@ Root dev dependencies for the dashboard's lint rules: `@next/eslint-plugin-next`
 
 ### Docker images (`infra/docker/docker-compose.yml`)
 
-| Image           | Tag     | Note                                                                                                         |
-| --------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| postgres        | 18.7    | **Exception:** 19.0 is latest; Prisma docs read so far don't mention 19 (RC docs: minimum 15); revisit in M2 |
-| redis           | 8.12.0  |                                                                                                              |
-| apache/kafka    | 4.2.2   | **Exception:** 4.4.0 is latest; @platformatic/kafka 2.20.0 supports Kafka 3.5.0–4.2.0                        |
-| kafbat/kafka-ui | v1.5.1  | Maintained fork; provectuslabs/kafka-ui unmaintained since 2024-04                                           |
-| axllent/mailpit | v1.34.0 |                                                                                                              |
+| Image           | Tag     | Note                                                                                                                 |
+| --------------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| postgres        | 18.7    | **Exception:** 19.0 is latest; Prisma 7 supports PostgreSQL 9.6–18 (v7 supported-databases page, checked 2026-11-29) |
+| redis           | 8.12.0  |                                                                                                                      |
+| apache/kafka    | 4.2.2   | **Exception:** 4.4.0 is latest; @platformatic/kafka 2.20.0 supports Kafka 3.5.0–4.2.0                                |
+| kafbat/kafka-ui | v1.5.1  | Maintained fork; provectuslabs/kafka-ui unmaintained since 2024-04                                                   |
+| axllent/mailpit | v1.34.0 |                                                                                                                      |
 
 ## Local services
 
@@ -131,21 +132,21 @@ Named volumes: `postgres-data`, `redis-data`, `kafka-data` (prefixed `notifyx_` 
 
 Local values for all of them live in `.env.example` (copy to `.env`, which is git-ignored). `pnpm dev` and `pnpm infra:*` load `.env`; each app validates only what it uses. Production never reads a file: the platform injects real variables.
 
-| Name                       | Used by                | Default         | Notes                                                                                                                                            |
-| -------------------------- | ---------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `POSTGRES_USER`            | compose (postgres)     | `notifyx`       | Dev-only default                                                                                                                                 |
-| `POSTGRES_PASSWORD`        | compose (postgres)     | `notifyx_dev`   | Dev-only default; port bound to 127.0.0.1                                                                                                        |
-| `POSTGRES_DB`              | compose (postgres)     | `notifyx`       |                                                                                                                                                  |
-| `NODE_ENV`                 | api, worker            | none (required) | `development`, `test` or `production`; API refuses to start without it                                                                           |
-| `API_PORT`                 | api                    | `3000`          | Integer 1–65535                                                                                                                                  |
-| `LOG_LEVEL`                | api, worker            | `info`          | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                           |
-| `DATABASE_URL`             | api, worker            | none (required) | `postgres://` or `postgresql://` URL; contains the password, never logged. Local: `postgresql://notifyx:notifyx_dev@127.0.0.1:5433/notifyx`      |
-| `REDIS_URL`                | api                    | none (required) | `redis://` or `rediss://`. Local: `redis://127.0.0.1:6379`                                                                                       |
-| `KAFKA_BROKERS`            | api, worker            | none (required) | Comma-separated `host:port` bootstrap list. Local (host): `127.0.0.1:9094`                                                                       |
-| `SHUTDOWN_DRAIN_MS`        | api                    | `5000`          | 0–60000. After SIGTERM, readiness reports 503 `shutting_down` for this long before the server closes                                             |
-| `DASHBOARD_ORIGIN`         | api                    | none (required) | The one browser origin CORS allows, e.g. `http://127.0.0.1:3001`. Exact origin: no path, no trailing slash                                       |
-| `NEXT_PUBLIC_API_URL`      | dashboard (build time) | none (required) | API base URL, e.g. `http://127.0.0.1:3000`. Inlined into the browser bundle at `next build`: public, never a secret; changing it needs a rebuild |
-| `WORKER_CHECK_INTERVAL_MS` | worker                 | `30000`         | 1000–600000. How often the worker's dependency monitor checks Postgres and Kafka; it logs only changes of state                                  |
+| Name                       | Used by                 | Default         | Notes                                                                                                                                            |
+| -------------------------- | ----------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POSTGRES_USER`            | compose (postgres)      | `notifyx`       | Dev-only default                                                                                                                                 |
+| `POSTGRES_PASSWORD`        | compose (postgres)      | `notifyx_dev`   | Dev-only default; port bound to 127.0.0.1                                                                                                        |
+| `POSTGRES_DB`              | compose (postgres)      | `notifyx`       |                                                                                                                                                  |
+| `NODE_ENV`                 | api, worker             | none (required) | `development`, `test` or `production`; API refuses to start without it                                                                           |
+| `API_PORT`                 | api                     | `3000`          | Integer 1–65535                                                                                                                                  |
+| `LOG_LEVEL`                | api, worker             | `info`          | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                           |
+| `DATABASE_URL`             | api, worker, prisma CLI | none (required) | `postgres://` or `postgresql://` URL; contains the password, never logged. Local: `postgresql://notifyx:notifyx_dev@127.0.0.1:5433/notifyx`      |
+| `REDIS_URL`                | api                     | none (required) | `redis://` or `rediss://`. Local: `redis://127.0.0.1:6379`                                                                                       |
+| `KAFKA_BROKERS`            | api, worker             | none (required) | Comma-separated `host:port` bootstrap list. Local (host): `127.0.0.1:9094`                                                                       |
+| `SHUTDOWN_DRAIN_MS`        | api                     | `5000`          | 0–60000. After SIGTERM, readiness reports 503 `shutting_down` for this long before the server closes                                             |
+| `DASHBOARD_ORIGIN`         | api                     | none (required) | The one browser origin CORS allows, e.g. `http://127.0.0.1:3001`. Exact origin: no path, no trailing slash                                       |
+| `NEXT_PUBLIC_API_URL`      | dashboard (build time)  | none (required) | API base URL, e.g. `http://127.0.0.1:3000`. Inlined into the browser bundle at `next build`: public, never a secret; changing it needs a rebuild |
+| `WORKER_CHECK_INTERVAL_MS` | worker                  | `30000`         | 1000–600000. How often the worker's dependency monitor checks Postgres and Kafka; it logs only changes of state                                  |
 
 ## Continuous integration
 
@@ -161,7 +162,29 @@ are cancelled.
 
 ## Tables
 
-_None yet (M2)._
+Defined in `packages/infrastructure/prisma/schema.prisma`; SQL in `prisma/migrations/` (append-only).
+Conventions: `uuid` IDs set by the app (UUIDv7), `timestamptz(3)` times, Postgres enums with the
+strings `core` uses. Tenant-owned children reference parents by `(organization_id, id)` (composite
+foreign keys; each parent has `unique (organization_id, id)`), so a row can never point into another
+tenant. Composite indexes lead with `organization_id`.
+
+| Table               | Purpose                                                                                | Unique / index (besides PK and `(organization_id, id)`)                                               | Checks                                              | Since |
+| ------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ----- |
+| `organizations`     | Tenants; `plan` enum `free`/`pro`                                                      |                                                                                                       |                                                     | M2    |
+| `members`           | Console users                                                                          | unique `email` (global: login has no tenant); index `organization_id`                                 |                                                     | M2    |
+| `refresh_tokens`    | Rotating refresh tokens; tenant via `member_id`                                        | unique `token_hash`; index `member_id`, `family_id`                                                   |                                                     | M2    |
+| `api_keys`          | Public API keys (hash only)                                                            | unique `key_prefix` (global: looked up before tenant is known); index `(organization_id, created_at)` |                                                     | M2    |
+| `end_users`         | Recipients                                                                             | unique `(organization_id, external_id)`                                                               |                                                     | M2    |
+| `templates`         | One per event + channel                                                                | unique `(organization_id, key, channel)`                                                              | `current_version >= 1`                              | M2    |
+| `template_versions` | Immutable versions; has `organization_id` (not in plan Section 6) for the composite FK | unique `(organization_id, template_id, version)`                                                      | `version >= 1`                                      | M2    |
+| `provider_configs`  | Provider per channel, encrypted credentials (`bytea`)                                  | unique `(organization_id, channel, priority)`                                                         |                                                     | M2    |
+| `preferences`       | Opt-in/out per user, category, channel                                                 | unique `(organization_id, end_user_id, category, channel)`                                            |                                                     | M2    |
+| `notifications`     | One API request                                                                        | unique `(organization_id, idempotency_key)`; index `(organization_id, created_at)`                    | key and `request_fingerprint` both set or both NULL | M2    |
+| `deliveries`        | One channel of a notification; `status` enum                                           | unique `(organization_id, notification_id, channel)`                                                  |                                                     | M2    |
+| `delivery_events`   | Status timeline, append-only                                                           | index `(organization_id, delivery_id, created_at)`                                                    | `from_status IS DISTINCT FROM to_status`            | M2    |
+| `delivery_attempts` | One row per send attempt; `outcome` enum                                               | unique `(organization_id, delivery_id, attempt_no)`                                                   | `attempt_no >= 1`, `latency_ms >= 0`                | M2    |
+
+Not yet: `outbox_events` (M5), `inbox_messages` (M9). `_prisma_migrations` is Prisma's own history table.
 
 ## Kafka topics
 

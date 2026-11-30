@@ -54,7 +54,8 @@ Living reference (versions, tables, topics, Redis keys, endpoints, env vars): `d
 
 Run from the repo root (pnpm 12, Node 26; exact Node version in `.node-version`).
 
-First time: `pnpm install`, then `cp .env.example .env` (local-only values; `.env` is git-ignored).
+First time: `pnpm install` (its postinstall generates the Prisma client), `cp .env.example .env`
+(local-only values; `.env` is git-ignored), `pnpm infra:up`, then `pnpm db:deploy`.
 
 - `pnpm infra:up` / `pnpm infra:down`: start Docker services and wait until healthy / stop them
   (`pnpm infra:down -v` also wipes local data). Both read `.env`
@@ -65,6 +66,9 @@ First time: `pnpm install`, then `cp .env.example .env` (local-only values; `.en
 - `pnpm typecheck`: `typecheck` script in every workspace package
 - `pnpm format` / `pnpm format:check`: Prettier write / verify
 - `pnpm test`: every package's tests (fakes only; no Docker needed)
+- `pnpm db:migrate --name <change>`: after editing `prisma/schema.prisma`, generate the client and
+  create + apply a migration. Add `--create-only` to hand-edit the SQL first (CHECKs). `pnpm db:deploy`
+  applies pending migrations; `pnpm db:status` compares; `pnpm db:generate` regenerates the client
 - `pnpm build`: full build, dependency order; needs `NEXT_PUBLIC_API_URL` set (Next inlines it
   into the browser bundle at build time)
 - One app only: `pnpm --env-file=.env --filter @notifyx/<api|worker|dashboard> dev` (build
