@@ -5,7 +5,12 @@
     // points at.
     "rootDir": "src"
   },
-  // Only the package code ships: no tests, no seed script, no Prisma CLI config.
+  // Only the package code ships: no tests, no seed or demo data, no tool configs.
   "include": ["src"],
-  "exclude": ["src/**/*.spec.ts", "src/database/seed.ts"]
+  "exclude": [
+    "src/**/*.spec.ts",
+    "src/**/*.integration-spec.ts",
+    "src/database/seed.ts",
+    "src/database/demo-data.ts"
+  ]
 }

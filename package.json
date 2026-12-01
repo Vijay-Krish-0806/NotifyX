@@ -13,6 +13,7 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
+    "test:integration": "pnpm -r --if-present run test:integration",
     "build": "pnpm -r --if-present run build",
     "infra:up": "docker compose --env-file .env -f infra/docker/docker-compose.yml up -d --wait",
     "infra:down": "docker compose --env-file .env -f infra/docker/docker-compose.yml down",

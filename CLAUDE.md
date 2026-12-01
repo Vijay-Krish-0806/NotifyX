@@ -66,6 +66,8 @@ First time: `pnpm install` (its postinstall generates the Prisma client), `cp .e
 - `pnpm typecheck`: `typecheck` script in every workspace package
 - `pnpm format` / `pnpm format:check`: Prettier write / verify
 - `pnpm test`: every package's tests (fakes only; no Docker needed)
+- `pnpm test:integration`: tests against a throwaway Postgres in Docker (Testcontainers); Docker
+  must be running. Files are `*.integration-spec.ts`
 - `pnpm db:migrate --name <change>`: after editing `prisma/schema.prisma`, generate the client and
   create + apply a migration. Add `--create-only` to hand-edit the SQL first (CHECKs). `pnpm db:deploy`
   applies pending migrations; `pnpm db:status` compares; `pnpm db:generate` regenerates the client; `pnpm db:seed` loads demo
@@ -74,8 +76,8 @@ First time: `pnpm install` (its postinstall generates the Prisma client), `cp .e
   into the browser bundle at build time)
 - One app only: `pnpm --env-file=.env --filter @notifyx/<api|worker|dashboard> dev` (build
   `@notifyx/infrastructure` first). Readable logs: append `| pnpm --filter @notifyx/api exec pino-pretty`
-- CI (`.github/workflows/ci.yml`) runs format:check, lint, typecheck, test and build on every push
-  to main and every pull request
+- CI (`.github/workflows/ci.yml`) runs format:check, lint, typecheck, test and build, and in a
+  parallel job test:integration, on every push to main and every pull request
 
 ## Conventions
 

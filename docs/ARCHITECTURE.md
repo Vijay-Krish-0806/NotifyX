@@ -64,6 +64,8 @@ Vitest in each app aliases it to `src/`.
 | pg / @types/pg                                          | 8.23.1 / 8.23.1  | Postgres pool; same driver Prisma 7's `@prisma/adapter-pg` uses                                                                                                                                                                            |
 | prisma (CLI, dev) / @prisma/client / @prisma/adapter-pg | 7.10.1           | **Exception:** npm `latest` for the `prisma` CLI is 8.0.0-rc.36 (release candidate); 7.10.1 is the latest stable. `engines` accepts Node >=24. Only `@prisma/engines` may run its install script (downloads the schema engine for migrate) |
 | tsx                                                     | 4.23.15          | Dev only; runs `src/database/seed.ts` for `prisma db seed`. Its `esbuild` install script is denied (pnpm already installs the platform binary)                                                                                             |
+| testcontainers / @testcontainers/postgresql             | 12.2.2           | Dev only; integration tests start `postgres:18.7` (same as compose). Install scripts of its Docker-client deps (`ssh2`, `cpu-features`, `protobufjs`) are denied: optional SSH speed-ups and a warning only                                |
+| vitest                                                  | 5.1.2            | Dev only; `vitest.integration.config.ts` (`*.integration-spec.ts`, global setup in `test/`)                                                                                                                                                |
 | redis (node-redis)                                      | 6.4.0            | `disableOfflineQueue: true`; connect not awaited at boot (it retries until reachable)                                                                                                                                                      |
 | @platformatic/kafka                                     | 2.20.0           | Admin client for metadata checks; supports Kafka 3.5.0–4.2.0                                                                                                                                                                               |
 | zod                                                     | 4.6.7            | Shared setting rules: `databaseUrlSetting`, `redisUrlSetting`, `kafkaBrokersSetting`                                                                                                                                                       |
@@ -151,10 +153,16 @@ Local values for all of them live in `.env.example` (copy to `.env`, which is gi
 
 ## Continuous integration
 
-`.github/workflows/ci.yml`, on every push to `main` and every pull request:
+`.github/workflows/ci.yml`, on every push to `main` and every pull request, two parallel jobs. **verify**:
 format:check → lint → typecheck → test → build, on `ubuntu-latest` with Node from `.node-version`
 and pnpm from `packageManager`. Read-only token (`permissions: contents: read`); superseded runs
-are cancelled.
+are cancelled. **integration**: `pnpm test:integration` (Docker is preinstalled on the runner).
+
+**Integration tests** (`pnpm test:integration`, needs Docker): a global setup starts one Postgres
+container per run and applies the migrations (`prisma migrate deploy`) to `notifyx_template`; each
+test gets its own copy (`CREATE DATABASE ... TEMPLATE`), so parallel tests never share rows. The
+container is removed at the end. `migrations.integration-spec.ts` fails when `schema.prisma` and
+the migrations disagree (`prisma migrate diff --exit-code`).
 
 | Action           | Version | Pinned commit                                                                                           |
 | ---------------- | ------- | ------------------------------------------------------------------------------------------------------- |

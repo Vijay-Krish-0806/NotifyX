@@ -11,5 +11,11 @@ allowBuilds:
   # Used by tsx (runs the seed script). Its postinstall only downloads the native binary when the
   # package manager did not; pnpm already installs it (@esbuild/<platform>) as an optional dependency.
   esbuild: false
+  # Pulled in by testcontainers' Docker client. ssh2 and cpu-features compile optional C++
+  # speed-ups (node-gyp) used only when Docker is reached over SSH; ssh2 works without them.
+  # protobufjs' script only prints a version-scheme warning.
+  ssh2: false
+  cpu-features: false
+  protobufjs: false
 minimumReleaseAgeExclude:
   - '@types/node@26.6.11'
