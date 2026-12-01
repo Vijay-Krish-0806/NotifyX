@@ -11,6 +11,9 @@ export default defineConfig({
     alias: {
       // At runtime Node loads the package's compiled dist/. Tests use its TypeScript source
       // instead, so they always run the current code and never depend on a fresh build.
+      // core too: infrastructure imports it, and its dist/ does not exist before a build (CI
+      // runs tests first).
+      '@notifyx/core': fileURLToPath(new URL('../../packages/core/src/index.ts', import.meta.url)),
       '@notifyx/infrastructure': fileURLToPath(
         new URL('../../packages/infrastructure/src/index.ts', import.meta.url),
       ),

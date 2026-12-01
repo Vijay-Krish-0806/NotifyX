@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 /**
@@ -7,6 +8,13 @@ import { defineConfig } from 'vitest/config';
  * Files are named *.integration-spec.ts, which the unit-test patterns (*.spec.ts) never match.
  */
 export default defineConfig({
+  resolve: {
+    alias: {
+      // At runtime Node loads core's compiled dist/. Tests use its TypeScript source instead, so
+      // they run the current code and need no build first (the CI job does not build).
+      '@notifyx/core': fileURLToPath(new URL('../core/src/index.ts', import.meta.url)),
+    },
+  },
   test: {
     include: ['src/**/*.integration-spec.ts'],
     globalSetup: ['./test/postgres-global-setup.ts'],

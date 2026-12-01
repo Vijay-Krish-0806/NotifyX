@@ -8,6 +8,9 @@ export default defineConfig({
   plugins: [swc.vite({ module: { type: 'es6' } })],
   resolve: {
     alias: {
+      // core too: infrastructure imports it, and its dist/ does not exist before a build (CI
+      // runs tests first).
+      '@notifyx/core': fileURLToPath(new URL('../../packages/core/src/index.ts', import.meta.url)),
       '@notifyx/infrastructure': fileURLToPath(
         new URL('../../packages/infrastructure/src/index.ts', import.meta.url),
       ),

@@ -5,9 +5,15 @@
  * file layout, so files inside the package can move without breaking either app.
  */
 export { CONNECT_TIMEOUT_MS } from './connection-timeouts.js';
+export { createPrismaClient } from './database/prisma-client.js';
+// The repositories are deliberately not exported: they are reachable only through the Unit of
+// Work, so every write runs inside a transaction (see prisma-unit-of-work.ts).
+export { PrismaUnitOfWork } from './database/prisma-unit-of-work.js';
 export { type InfrastructureOptions } from './infrastructure-options.js';
 export { InfrastructureModule } from './infrastructure.module.js';
 export { KafkaAdminClient } from './kafka-admin.client.js';
 export { PostgresClient } from './postgres.client.js';
 export { RedisClient } from './redis.client.js';
 export { databaseUrlSetting, kafkaBrokersSetting, redisUrlSetting } from './settings.js';
+export { SystemClock } from './system-clock.js';
+export { UuidV7IdGenerator } from './uuid-v7-id-generator.js';

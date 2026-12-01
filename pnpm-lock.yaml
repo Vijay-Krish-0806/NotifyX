@@ -410,6 +410,9 @@ importers:
 
   packages/infrastructure:
     dependencies:
+      '@notifyx/core':
+        specifier: workspace:*
+        version: link:../core
       '@platformatic/kafka':
         specifier: 2.20.0
         version: 2.20.0

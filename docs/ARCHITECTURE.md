@@ -9,7 +9,7 @@ Pinned exactly in `package.json` / `pnpm-lock.yaml`.
 
 | Tool                   | Version | Note                                                                                      |
 | ---------------------- | ------- | ----------------------------------------------------------------------------------------- |
-| Node.js                | 26.13.1 | Active LTS; `engines` requires >= 26                                                      |
+| Node.js                | 26.13.1 | Active LTS; `engines` requires >= 26.1 (`crypto.randomUUIDv7`)                            |
 | pnpm                   | 12.23.0 | Pinned via `packageManager`                                                               |
 | TypeScript             | 6.0.3   | **Exception:** 7.0.2 is latest, but typescript-eslint 8.74.0 supports `typescript <6.1.0` |
 | ESLint                 | 10.15.0 | Flat config, `defineConfig` from `eslint/config`                                          |
@@ -44,7 +44,7 @@ relative imports in `packages/core/src` (spec files may also import `vitest`) an
 TS6059) and `tsconfig.build.json` sets `types: []` (Node globals such as `process` don't
 compile). Same `exports` layout as infrastructure: TypeScript reads `src/`, Node runs `dist/`.
 
-Ports defined so far (implemented in `packages/infrastructure`, M2 step 7): `UnitOfWork`
+Ports defined so far (implemented in `packages/infrastructure`, see below): `UnitOfWork`
 (`run(work)` with transaction-bound `notifications` and `deliveries` repositories),
 `NotificationRepository`, `DeliveryRepository` (`save` = insert, or update guarded by the
 loaded status), `IdGenerator` (UUIDv7), `Clock`.
@@ -57,7 +57,18 @@ loaded status), `IdGenerator` (UUIDv7), `Clock`.
 
 Shared by api and worker. Compiled with `tsc` to `dist/`; its `exports` point TypeScript at
 `src/` (so typecheck and lint need no build) and Node at `dist/` (so apps need a build to run).
-Vitest in each app aliases it to `src/`.
+Vitest in each app aliases it, and `@notifyx/core` which it depends on, to `src/`; `pnpm dev`
+builds core first.
+
+Adapters for the core ports (`src/database/`, `src/`):
+
+| Port                     | Adapter                        | Notes                                                                                                                                                                           |
+| ------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UnitOfWork`             | `PrismaUnitOfWork`             | `prisma.$transaction(callback)`: commit on resolve, rollback and rethrow on throw. Prisma defaults: `maxWait` 2 s, `timeout` 5 s. Read Committed (Postgres default). No nesting |
+| `NotificationRepository` | `PrismaNotificationRepository` | Not exported: built only by the Unit of Work on its transaction client. Lookups by `(organization_id, id)`                                                                      |
+| `DeliveryRepository`     | `PrismaDeliveryRepository`     | Not exported. Insert, or `updateMany ... WHERE status = savedStatus` (0 rows → `DeliveryConcurrentUpdateError`); then `createMany` of the unsaved events; then `markSaved()`    |
+| `IdGenerator`            | `UuidV7IdGenerator`            | `crypto.randomUUIDv7()` (Node built-in). Random order within one millisecond                                                                                                    |
+| `Clock`                  | `SystemClock`                  | `new Date()`                                                                                                                                                                    |
 
 | Package                                                 | Version          | Note                                                                                                                                                                                                                                       |
 | ------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -65,7 +76,7 @@ Vitest in each app aliases it to `src/`.
 | prisma (CLI, dev) / @prisma/client / @prisma/adapter-pg | 7.10.1           | **Exception:** npm `latest` for the `prisma` CLI is 8.0.0-rc.36 (release candidate); 7.10.1 is the latest stable. `engines` accepts Node >=24. Only `@prisma/engines` may run its install script (downloads the schema engine for migrate) |
 | tsx                                                     | 4.23.15          | Dev only; runs `src/database/seed.ts` for `prisma db seed`. Its `esbuild` install script is denied (pnpm already installs the platform binary)                                                                                             |
 | testcontainers / @testcontainers/postgresql             | 12.2.2           | Dev only; integration tests start `postgres:18.7` (same as compose). Install scripts of its Docker-client deps (`ssh2`, `cpu-features`, `protobufjs`) are denied: optional SSH speed-ups and a warning only                                |
-| vitest                                                  | 5.1.2            | Dev only; `vitest.integration.config.ts` (`*.integration-spec.ts`, global setup in `test/`)                                                                                                                                                |
+| vitest                                                  | 5.1.2            | Dev only; `pnpm test` runs `*.spec.ts` (no Docker); `vitest.integration.config.ts` runs `*.integration-spec.ts` (global setup in `test/`)                                                                                                  |
 | redis (node-redis)                                      | 6.4.0            | `disableOfflineQueue: true`; connect not awaited at boot (it retries until reachable)                                                                                                                                                      |
 | @platformatic/kafka                                     | 2.20.0           | Admin client for metadata checks; supports Kafka 3.5.0–4.2.0                                                                                                                                                                               |
 | zod                                                     | 4.6.7            | Shared setting rules: `databaseUrlSetting`, `redisUrlSetting`, `kafkaBrokersSetting`                                                                                                                                                       |

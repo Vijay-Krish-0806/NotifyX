@@ -19,9 +19,11 @@
     "db:status": "prisma migrate status",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
+    "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
+    "@notifyx/core": "workspace:*",
     "@platformatic/kafka": "2.20.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
