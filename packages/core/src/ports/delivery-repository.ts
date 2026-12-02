@@ -10,12 +10,12 @@ import type { DeliveryId, OrganizationId } from '../shared/ids.js';
  */
 export interface DeliveryRepository {
   /**
-   * Writes the delivery and its unsaved events, then calls `delivery.markSaved()`.
+   * Writes the delivery and its unsaved events, then calls `delivery.markSaved(newVersion)`.
    *
-   * - Never saved (`savedStatus` is null): inserts the row.
-   * - Saved before: updates the row only where its status still equals `savedStatus`. If no row
-   *   matches, someone else changed it first: throws DeliveryConcurrentUpdateError and writes
-   *   nothing.
+   * - Never saved (`savedVersion` is null): inserts the row at version 1.
+   * - Saved before: updates the row, and adds 1 to its version, only where the version still
+   *   equals `savedVersion`. If no row matches, someone else saved it first: throws
+   *   DeliveryConcurrentUpdateError and writes nothing.
    *
    * The row and the events must be written atomically, so call this inside UnitOfWork.run.
    */

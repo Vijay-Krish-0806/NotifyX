@@ -57,7 +57,7 @@ describe('Delivery.create', () => {
   });
 
   it('is unsaved, so the repository knows to insert it', () => {
-    expect(newPendingDelivery().savedStatus).toBeNull();
+    expect(newPendingDelivery().savedVersion).toBeNull();
   });
 });
 
@@ -107,34 +107,34 @@ describe('Delivery.transitionTo', () => {
 });
 
 describe('Delivery saving', () => {
-  it('after markSaved, expects its current status in storage and has no unsaved events', () => {
+  it('after markSaved, expects the version just written and has no unsaved events', () => {
     const delivery = newPendingDelivery();
     delivery.transitionTo('QUEUED', QUEUE);
 
-    delivery.markSaved();
+    delivery.markSaved(1);
 
-    expect({ saved: delivery.savedStatus, events: delivery.unsavedEvents }).toEqual({
-      saved: 'QUEUED',
+    expect({ saved: delivery.savedVersion, events: delivery.unsavedEvents }).toEqual({
+      saved: 1,
       events: [],
     });
   });
 
   it('keeps only events recorded after the last save', () => {
     const delivery = newPendingDelivery();
-    delivery.markSaved();
+    delivery.markSaved(1);
 
     delivery.transitionTo('QUEUED', QUEUE);
 
     expect(delivery.unsavedEvents.map((event) => event.id)).toEqual(['event-2']);
   });
 
-  it('restores a stored delivery as saved, with nothing to write', () => {
+  it('restores a stored delivery at its stored version, with nothing to write', () => {
     const stored = newPendingDelivery().snapshot();
 
-    const restored = Delivery.restore(stored);
+    const restored = Delivery.restore(stored, 3);
 
-    expect({ saved: restored.savedStatus, events: restored.unsavedEvents }).toEqual({
-      saved: 'PENDING',
+    expect({ saved: restored.savedVersion, events: restored.unsavedEvents }).toEqual({
+      saved: 3,
       events: [],
     });
   });

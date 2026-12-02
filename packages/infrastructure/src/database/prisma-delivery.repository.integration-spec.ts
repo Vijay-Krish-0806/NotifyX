@@ -97,6 +97,35 @@ describe('PrismaDeliveryRepository', () => {
     expect(second.unsavedEvents).toHaveLength(1);
   });
 
+  it('rejects a stale copy even when the status has come back to the one it loaded (ABA)', async () => {
+    const { prisma, notification, deliveries } = await setUp();
+    const delivery = newDelivery(notification);
+    delivery.transitionTo(DeliveryStatus.QUEUED, change('routed', 1));
+    delivery.transitionTo(DeliveryStatus.PROCESSING, change('attempt 1 started', 2));
+    await deliveries.save(delivery);
+    // Worker A loads the delivery for attempt 1 and stalls (a long GC pause, a slow provider).
+    const stalled = await deliveries.findById(delivery.organizationId, delivery.id);
+    // Meanwhile worker B times attempt 1 out and starts attempt 2: PROCESSING again.
+    const other = await deliveries.findById(delivery.organizationId, delivery.id);
+    if (stalled === undefined || other === undefined) throw new Error('delivery not found');
+    other.transitionTo(DeliveryStatus.RETRY_WAITING, change('attempt 1 timed out', 3));
+    await deliveries.save(other);
+    other.transitionTo(DeliveryStatus.PROCESSING, change('attempt 2 started', 4));
+    await deliveries.save(other);
+
+    // A wakes up. The status is PROCESSING, as A loaded it, but it is not the same PROCESSING.
+    stalled.transitionTo(DeliveryStatus.SENT, change('attempt 1 accepted', 5));
+
+    await expect(deliveries.save(stalled)).rejects.toThrow(DeliveryConcurrentUpdateError);
+    expect(await timeline(prisma, delivery.id)).toEqual([
+      [null, 'PENDING'],
+      ['PENDING', 'QUEUED'],
+      ['QUEUED', 'PROCESSING'],
+      ['PROCESSING', 'RETRY_WAITING'],
+      ['RETRY_WAITING', 'PROCESSING'],
+    ]);
+  });
+
   it("finds nothing when another tenant asks for this tenant's delivery by its ID", async () => {
     const { notification, deliveries } = await setUp();
     const delivery = newDelivery(notification);

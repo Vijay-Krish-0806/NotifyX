@@ -22,11 +22,11 @@ export class InvalidDeliveryTransitionError extends DomainError {
 
 /**
  * Saving a delivery found that its row changed since it was loaded: the database no longer has
- * the status this copy started from. Typical cause: two workers got the same message (Kafka
+ * the version this copy started from. Typical cause: two workers got the same message (Kafka
  * delivers at least once) and both tried QUEUED → PROCESSING. The first save wins; the second
  * gets this error instead of silently overwriting the first one's work.
  *
- * Whoever catches it should reload the delivery and decide  again, usually "already handled,
+ * Whoever catches it should reload the delivery and decide again, usually "already handled,
  * skip". Retrying the same save would fail the same way.
  */
 export class DeliveryConcurrentUpdateError extends DomainError {
@@ -34,8 +34,10 @@ export class DeliveryConcurrentUpdateError extends DomainError {
 
   constructor(
     readonly deliveryId: DeliveryId,
-    readonly expectedStatus: DeliveryStatus,
+    readonly expectedVersion: number,
   ) {
-    super(`Delivery ${deliveryId} is no longer ${expectedStatus}; reload it and try again`);
+    super(
+      `Delivery ${deliveryId} is no longer at version ${String(expectedVersion)}; reload it and try again`,
+    );
   }
 }

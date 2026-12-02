@@ -62,13 +62,13 @@ builds core first.
 
 Adapters for the core ports (`src/database/`, `src/`):
 
-| Port                     | Adapter                        | Notes                                                                                                                                                                           |
-| ------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `UnitOfWork`             | `PrismaUnitOfWork`             | `prisma.$transaction(callback)`: commit on resolve, rollback and rethrow on throw. Prisma defaults: `maxWait` 2 s, `timeout` 5 s. Read Committed (Postgres default). No nesting |
-| `NotificationRepository` | `PrismaNotificationRepository` | Not exported: built only by the Unit of Work on its transaction client. Lookups by `(organization_id, id)`                                                                      |
-| `DeliveryRepository`     | `PrismaDeliveryRepository`     | Not exported. Insert, or `updateMany ... WHERE status = savedStatus` (0 rows → `DeliveryConcurrentUpdateError`); then `createMany` of the unsaved events; then `markSaved()`    |
-| `IdGenerator`            | `UuidV7IdGenerator`            | `crypto.randomUUIDv7()` (Node built-in). Random order within one millisecond                                                                                                    |
-| `Clock`                  | `SystemClock`                  | `new Date()`                                                                                                                                                                    |
+| Port                     | Adapter                        | Notes                                                                                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UnitOfWork`             | `PrismaUnitOfWork`             | `prisma.$transaction(callback)`: commit on resolve, rollback and rethrow on throw. Prisma defaults: `maxWait` 2 s, `timeout` 5 s. Read Committed (Postgres default). No nesting                                                                                                             |
+| `NotificationRepository` | `PrismaNotificationRepository` | Not exported: built only by the Unit of Work on its transaction client. Lookups by `(organization_id, id)`                                                                                                                                                                                  |
+| `DeliveryRepository`     | `PrismaDeliveryRepository`     | Not exported. Insert at `version` 1, or `updateMany ... SET version = v + 1 WHERE version = savedVersion` (0 rows → `DeliveryConcurrentUpdateError`; a version, not the status, so repeated statuses cannot fool it); then `createMany` of the unsaved events; then `markSaved(newVersion)` |
+| `IdGenerator`            | `UuidV7IdGenerator`            | `crypto.randomUUIDv7()` (Node built-in). Random order within one millisecond                                                                                                                                                                                                                |
+| `Clock`                  | `SystemClock`                  | `new Date()`                                                                                                                                                                                                                                                                                |
 
 | Package                                                 | Version          | Note                                                                                                                                                                                                                                       |
 | ------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -200,7 +200,7 @@ tenant. Composite indexes lead with `organization_id`.
 | `provider_configs`  | Provider per channel, encrypted credentials (`bytea`)                                  | unique `(organization_id, channel, priority)`                                                         |                                                     | M2    |
 | `preferences`       | Opt-in/out per user, category, channel                                                 | unique `(organization_id, end_user_id, category, channel)`                                            |                                                     | M2    |
 | `notifications`     | One API request                                                                        | unique `(organization_id, idempotency_key)`; index `(organization_id, created_at)`                    | key and `request_fingerprint` both set or both NULL | M2    |
-| `deliveries`        | One channel of a notification; `status` enum                                           | unique `(organization_id, notification_id, channel)`                                                  |                                                     | M2    |
+| `deliveries`        | One channel of a notification; `status` enum; `version` (optimistic concurrency guard) | unique `(organization_id, notification_id, channel)`                                                  | `version >= 1`                                      | M2    |
 | `delivery_events`   | Status timeline, append-only                                                           | index `(organization_id, delivery_id, created_at)`                                                    | `from_status IS DISTINCT FROM to_status`            | M2    |
 | `delivery_attempts` | One row per send attempt; `outcome` enum                                               | unique `(organization_id, delivery_id, attempt_no)`                                                   | `attempt_no >= 1`, `latency_ms >= 0`                | M2    |
 
@@ -208,6 +208,9 @@ tenant. Composite indexes lead with `organization_id`.
 `NODE_ENV` is `development` or `test`. Creates Acme Shop (`pro`) and Globex (`free`); end users Asha
 (`user-42`) and Ravi (`user-43`) at Acme and `user-42` at Globex; Acme's `order-shipped` templates
 for email and SMS, version 1. No members, API keys, provider configs, notifications or deliveries.
+
+Migrations: `20261129173405_init` (all tables above), `20261201180204_delivery_version`
+(`deliveries.version`, default 1, and its CHECK).
 
 Not yet: `outbox_events` (M5), `inbox_messages` (M9). `_prisma_migrations` is Prisma's own history table.
 

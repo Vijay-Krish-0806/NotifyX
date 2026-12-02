@@ -76,12 +76,16 @@ const CREATED_REASON = 'created';
 export class Delivery {
   #state: DeliverySnapshot;
   /**
-   * The status the database holds for this delivery, as far as this copy knows; null if it has
-   * never been saved. The repository's save updates the row only if it still has this status
-   * (optimistic concurrency). Without it, two workers holding copies of the same delivery could
-   * each save and the second would overwrite the first one's change without anyone noticing.
+   * The version the database holds for this delivery, as far as this copy knows; null if it has
+   * never been saved. Every save adds 1, and the repository updates the row only if it still has
+   * this version (optimistic concurrency). Without it, two workers holding copies of the same
+   * delivery could each save and the second would overwrite the first one's change unnoticed.
+   *
+   * Why a version number and not the status: statuses repeat (PROCESSING → RETRY_WAITING →
+   * PROCESSING), so a copy loaded at the first PROCESSING would still match at the second one
+   * and overwrite a newer attempt (the ABA problem). A version only ever grows, so it cannot.
    */
-  #savedStatus: DeliveryStatus | null;
+  #savedVersion: number | null;
   /** Events recorded since the last save, waiting to be written with it. */
   #unsavedEvents: DeliveryEvent[];
 
@@ -89,11 +93,11 @@ export class Delivery {
   // can build one in an arbitrary state.
   private constructor(
     state: DeliverySnapshot,
-    savedStatus: DeliveryStatus | null,
+    savedVersion: number | null,
     unsavedEvents: DeliveryEvent[],
   ) {
     this.#state = state;
-    this.#savedStatus = savedStatus;
+    this.#savedVersion = savedVersion;
     this.#unsavedEvents = unsavedEvents;
   }
 
@@ -130,9 +134,14 @@ export class Delivery {
     return new Delivery(state, null, [firstEvent]);
   }
 
-  /** A delivery loaded from storage. Nothing is unsaved, and its saved status is the one loaded. */
-  static restore(snapshot: DeliverySnapshot): Delivery {
-    return new Delivery(snapshot, snapshot.status, []);
+  /**
+   * A delivery loaded from storage, at the version stored with it. Nothing is unsaved.
+   *
+   * The version is passed beside the snapshot, not inside it: it is bookkeeping for saving, not
+   * a fact about the delivery, and no domain rule reads it.
+   */
+  static restore(snapshot: DeliverySnapshot, version: number): Delivery {
+    return new Delivery(snapshot, version, []);
   }
 
   get id(): DeliveryId {
@@ -174,8 +183,8 @@ export class Delivery {
   }
 
   /** null means the delivery has never been saved, so saving it is an insert. */
-  get savedStatus(): DeliveryStatus | null {
-    return this.#savedStatus;
+  get savedVersion(): number | null {
+    return this.#savedVersion;
   }
 
   get unsavedEvents(): readonly DeliveryEvent[] {
@@ -183,12 +192,12 @@ export class Delivery {
   }
 
   /**
-   * Called by the repository after it wrote the status and events. The next save then expects
-   * the new status in the database and writes only events recorded after this point. Without
-   * it, a second save would insert the same events again.
+   * Called by the repository after it wrote the row (at `version`) and the events. The next save
+   * then expects that version in the database and writes only events recorded after this point.
+   * Without it, a second save would fail the version check and insert the same events again.
    */
-  markSaved(): void {
-    this.#savedStatus = this.#state.status;
+  markSaved(version: number): void {
+    this.#savedVersion = version;
     this.#unsavedEvents = [];
   }
 }
