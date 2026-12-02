@@ -173,7 +173,11 @@ are cancelled. **integration**: `pnpm test:integration` (Docker is preinstalled 
 container per run and applies the migrations (`prisma migrate deploy`) to `notifyx_template`; each
 test gets its own copy (`CREATE DATABASE ... TEMPLATE`), so parallel tests never share rows. The
 container is removed at the end. `migrations.integration-spec.ts` fails when `schema.prisma` and
-the migrations disagree (`prisma migrate diff --exit-code`).
+the migrations disagree (`prisma migrate diff --exit-code`). `constraints.integration-spec.ts`
+breaks every unique key (per tenant or global), every CHECK and a composite tenant foreign key on
+purpose, so a migration that drops one fails the build. Prisma 7.10.1 error shapes it relies on:
+unique `P2002`, foreign key `P2003`, CHECK `P2039` with Postgres `23514` and the constraint name in
+`meta.driverAdapterError.cause`.
 
 | Action           | Version | Pinned commit                                                                                           |
 | ---------------- | ------- | ------------------------------------------------------------------------------------------------------- |
