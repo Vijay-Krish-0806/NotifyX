@@ -3,6 +3,7 @@ import { InfrastructureModule } from '@notifyx/infrastructure';
 import { LoggerModule } from 'nestjs-pino';
 import { APP_CONFIG, AppConfigModule } from './config/app-config.module.js';
 import type { AppConfig } from './config/config.schema.js';
+import { GatewayModule } from './gateway/gateway.module.js';
 import { HealthModule } from './health/health.module.js';
 import { buildLoggerParams } from './logging/logger-params.js';
 
@@ -45,6 +46,8 @@ export class AppModule {
           kafka: { brokers: config.kafka.brokers, clientId: KAFKA_CLIENT_ID },
         }),
 
+        // Authentication for every route: see gateway/auth.guard.ts.
+        GatewayModule,
         HealthModule,
       ],
     };

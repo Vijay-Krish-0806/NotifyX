@@ -13,6 +13,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, type HealthCheckResult, HealthCheckService } from '@nestjs/terminus';
 import { KafkaAdminClient, PostgresClient, RedisClient } from '@notifyx/infrastructure';
+import { Public } from '../gateway/auth-strategy.js';
 import { DependencyChecks } from './dependency-checks.js';
 
 // Shared with the logger config, which skips request logs for probe paths.
@@ -24,6 +25,8 @@ export interface LivenessResponse {
 }
 
 // @Controller('health') + @Get('live') maps a method to GET /health/live.
+// @Public(): probes come from Docker, Kubernetes or a load balancer, which hold no credential.
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(

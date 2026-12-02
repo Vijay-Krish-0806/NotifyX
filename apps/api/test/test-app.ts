@@ -7,12 +7,18 @@
  * on demand. Real services can't do that quickly or reliably. Talking to real Postgres,
  * Redis and Kafka is covered by the manual "Prove it" run now, and by Testcontainers from M2.
  */
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Logger } from 'nestjs-pino';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import type { AppConfig } from '../src/config/config.schema.js';
+import {
+  API_KEY_AUTHENTICATOR,
+  type Authenticator,
+  RejectAllAuthenticator,
+  SESSION_AUTHENTICATOR,
+} from '../src/gateway/authenticator.js';
 import { buildCorsOptions } from '../src/http/cors.js';
 import { KafkaAdminClient, PostgresClient, RedisClient } from '@notifyx/infrastructure';
 
@@ -45,6 +51,11 @@ const healthy = (): FakeDependency => ({ ping: () => Promise.resolve() });
 export interface TestAppOptions {
   /** SHUTDOWN_DRAIN_MS for this app; 0 (no drain) unless a test is about shutdown. */
   readonly shutdownDrainMs?: number;
+  /** Extra controllers, for tests that need routes the app does not have yet. */
+  readonly controllers?: Type[];
+  /** Stand-ins for the gateway's authenticators; both reject everyone unless replaced. */
+  readonly sessionAuthenticator?: Authenticator;
+  readonly apiKeyAuthenticator?: Authenticator;
 }
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
@@ -56,13 +67,20 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     shutdown: { drainMs: options.shutdownDrainMs ?? TEST_CONFIG.shutdown.drainMs },
   };
 
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule.register(config)] })
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule.register(config)],
+    controllers: options.controllers ?? [],
+  })
     .overrideProvider(PostgresClient)
     .useValue(postgres)
     .overrideProvider(RedisClient)
     .useValue(redis)
     .overrideProvider(KafkaAdminClient)
     .useValue(kafka)
+    .overrideProvider(SESSION_AUTHENTICATOR)
+    .useValue(options.sessionAuthenticator ?? new RejectAllAuthenticator())
+    .overrideProvider(API_KEY_AUTHENTICATOR)
+    .useValue(options.apiKeyAuthenticator ?? new RejectAllAuthenticator())
     .compile();
 
   // Same CORS options as main.ts, so the CORS tests check the production settings.

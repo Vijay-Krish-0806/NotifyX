@@ -27,17 +27,22 @@ export { type IdGenerator } from './ports/id-generator.js';
 export { type NotificationRepository } from './ports/notification-repository.js';
 export { type TransactionalRepositories, type UnitOfWork } from './ports/unit-of-work.js';
 export {
+  type ApiKeyId,
   type DeliveryEventId,
   type DeliveryId,
   type EndUserId,
+  type MemberId,
   type NotificationId,
   type OrganizationId,
   type TemplateVersionId,
+  toApiKeyId,
   toDeliveryEventId,
   toDeliveryId,
   toEndUserId,
+  toMemberId,
   toNotificationId,
   toOrganizationId,
   toTemplateVersionId,
 } from './shared/ids.js';
 export { type JsonObject, type JsonValue } from './shared/json.js';
+export { type Actor, type TenantContext } from './tenant/tenant-context.js';

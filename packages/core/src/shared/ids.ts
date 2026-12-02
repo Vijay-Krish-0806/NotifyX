@@ -22,6 +22,8 @@ export type NotificationId = Id<'Notification'>;
 export type DeliveryId = Id<'Delivery'>;
 export type DeliveryEventId = Id<'DeliveryEvent'>;
 export type TemplateVersionId = Id<'TemplateVersion'>;
+export type MemberId = Id<'Member'>;
+export type ApiKeyId = Id<'ApiKey'>;
 
 export function toOrganizationId(value: string): OrganizationId {
   return value as OrganizationId;
@@ -45,4 +47,12 @@ export function toDeliveryEventId(value: string): DeliveryEventId {
 
 export function toTemplateVersionId(value: string): TemplateVersionId {
   return value as TemplateVersionId;
+}
+
+export function toMemberId(value: string): MemberId {
+  return value as MemberId;
+}
+
+export function toApiKeyId(value: string): ApiKeyId {
+  return value as ApiKeyId;
 }

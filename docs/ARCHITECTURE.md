@@ -47,7 +47,8 @@ compile). Same `exports` layout as infrastructure: TypeScript reads `src/`, Node
 Ports defined so far (implemented in `packages/infrastructure`, see below): `UnitOfWork`
 (`run(work)` with transaction-bound `notifications` and `deliveries` repositories),
 `NotificationRepository`, `DeliveryRepository` (`save` = insert, or update guarded by the
-loaded status), `IdGenerator` (UUIDv7), `Clock`.
+loaded status), `IdGenerator` (UUIDv7), `Clock`. `TenantContext` (organization + actor, the
+gateway's output and every use case's tenant input) lives in `src/tenant/`.
 
 | Package | Version | Note                                                              |
 | ------- | ------- | ----------------------------------------------------------------- |
@@ -228,10 +229,19 @@ _None yet (M7)._
 
 ## Endpoints
 
-| Method | Path            | App | Auth | Notes                                                                                                                                                                                                                                                     |
-| ------ | --------------- | --- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/health/live`  | api | none | Liveness: `{"status":"ok"}`, checks nothing external; not request-logged                                                                                                                                                                                  |
-| GET    | `/health/ready` | api | none | Readiness (Terminus shape). Postgres, Redis critical: down → 503 `error`. Kafka reported: down → 200 `degraded`. After SIGTERM → 503 `shutting_down`. Failures say only `unreachable`; the real error is logged once per state change. Not request-logged |
+| Method | Path            | App | Auth   | Notes                                                                                                                                                                                                                                                     |
+| ------ | --------------- | --- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/health/live`  | api | public | Liveness: `{"status":"ok"}`, checks nothing external; not request-logged                                                                                                                                                                                  |
+| GET    | `/health/ready` | api | public | Readiness (Terminus shape). Postgres, Redis critical: down → 503 `error`. Kafka reported: down → 200 `degraded`. After SIGTERM → 503 `shutting_down`. Failures say only `unreachable`; the real error is logged once per state change. Not request-logged |
+
+Auth (gateway module, `apps/api/src/gateway/`): a global guard that **denies by default**. Every
+route declares `@Public()`, `@SessionAuth()` (console, `/console/*`) or `@ApiKeyAuth()` (public API,
+`/v1/*`). No declaration → 500 and an error log; failed authentication → 401 with the same body
+for every reason; an authenticator error → 500. Each strategy asks only its own authenticator
+(`SESSION_AUTHENTICATOR`, `API_KEY_AUTHENTICATOR`), which returns a `TenantContext`
+(`organizationId` + member or API-key actor, defined in core); controllers get it only through
+`@Tenant()`. Until M3 steps 2 and 3 both authenticators reject everyone. In the Auth column below,
+`public` means `@Public()`.
 
 CORS: only `DASHBOARD_ORIGIN` may read responses from a browser; `x-request-id` is exposed to it; preflights cached 600 s; credentials off until M3.
 
