@@ -11,9 +11,13 @@ import {
   RejectAllAuthenticator,
   SESSION_AUTHENTICATOR,
 } from './authenticator.js';
+import { ConsoleAuthController } from './console-auth/console-auth.controller.js';
+import { ConsoleAuthService } from './console-auth/console-auth.service.js';
 
 @Module({
+  controllers: [ConsoleAuthController],
   providers: [
+    ConsoleAuthService,
     // APP_GUARD makes AuthGuard run for every route of the whole app, whichever module
     // declares the controller. Registering it per controller with @UseGuards() would mean one
     // forgotten line leaves a controller unprotected.

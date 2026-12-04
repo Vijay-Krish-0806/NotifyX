@@ -1,6 +1,7 @@
 /**
- * Builds the real AppModule for tests, with the three infrastructure clients replaced by
- * fakes. Everything else (routing, Terminus, logging, request IDs) is the production code.
+ * Builds the real AppModule for tests, with the three infrastructure clients and the database
+ * (Unit of Work) replaced by fakes. Everything else (routing, Terminus, logging, request IDs,
+ * the auth guard) is the production code.
  *
  * Why fakes here: these tests check OUR rules (which dependency is critical, what a failure
  * response contains, timeouts), and each case needs a dependency to be up, down or hanging
@@ -20,7 +21,15 @@ import {
   SESSION_AUTHENTICATOR,
 } from '../src/gateway/authenticator.js';
 import { buildCorsOptions } from '../src/http/cors.js';
-import { KafkaAdminClient, PostgresClient, RedisClient } from '@notifyx/infrastructure';
+import {
+  Argon2idPasswordHasher,
+  KafkaAdminClient,
+  PASSWORD_HASHER,
+  PostgresClient,
+  RedisClient,
+  UNIT_OF_WORK,
+} from '@notifyx/infrastructure';
+import { InMemoryUnitOfWork } from './fakes/in-memory-unit-of-work.js';
 
 export const TEST_CONFIG: AppConfig = {
   nodeEnv: 'test',
@@ -44,6 +53,8 @@ export interface TestApp {
   readonly postgres: FakeDependency;
   readonly redis: FakeDependency;
   readonly kafka: FakeDependency;
+  /** The storage behind the app: tests can look at what was written. */
+  readonly unitOfWork: InMemoryUnitOfWork;
 }
 
 const healthy = (): FakeDependency => ({ ping: () => Promise.resolve() });
@@ -62,6 +73,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const postgres = healthy();
   const redis = healthy();
   const kafka = healthy();
+  const unitOfWork = new InMemoryUnitOfWork();
   const config: AppConfig = {
     ...TEST_CONFIG,
     shutdown: { drainMs: options.shutdownDrainMs ?? TEST_CONFIG.shutdown.drainMs },
@@ -81,6 +93,13 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     .useValue(options.sessionAuthenticator ?? new RejectAllAuthenticator())
     .overrideProvider(API_KEY_AUTHENTICATOR)
     .useValue(options.apiKeyAuthenticator ?? new RejectAllAuthenticator())
+    // In memory instead of Postgres, so `pnpm test` needs no Docker and no test can touch a
+    // real database by accident.
+    .overrideProvider(UNIT_OF_WORK)
+    .useValue(unitOfWork)
+    // Real argon2id at the smallest cost: the production cost adds ~30 ms per hash.
+    .overrideProvider(PASSWORD_HASHER)
+    .useValue(new Argon2idPasswordHasher({ memoryKib: 8, passes: 1, parallelism: 1 }))
     .compile();
 
   // Same CORS options as main.ts, so the CORS tests check the production settings.
@@ -93,5 +112,5 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   app.useLogger(app.get(Logger));
   await app.init();
 
-  return { app, postgres, redis, kafka };
+  return { app, postgres, redis, kafka, unitOfWork };
 }

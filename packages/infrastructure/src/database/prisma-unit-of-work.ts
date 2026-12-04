@@ -20,6 +20,10 @@
  */
 import type { TransactionalRepositories, UnitOfWork } from '@notifyx/core';
 import type { PrismaClient } from '../generated/prisma/client.js';
+import {
+  PrismaMemberRepository,
+  PrismaOrganizationRepository,
+} from './prisma-account.repositories.js';
 import { PrismaDeliveryRepository } from './prisma-delivery.repository.js';
 import { PrismaNotificationRepository } from './prisma-notification.repository.js';
 
@@ -33,6 +37,8 @@ export class PrismaUnitOfWork implements UnitOfWork {
       work({
         notifications: new PrismaNotificationRepository(tx),
         deliveries: new PrismaDeliveryRepository(tx),
+        organizations: new PrismaOrganizationRepository(tx),
+        members: new PrismaMemberRepository(tx),
       }),
     );
   }

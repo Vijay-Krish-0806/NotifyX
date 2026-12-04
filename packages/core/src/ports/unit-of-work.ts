@@ -17,6 +17,7 @@
  *     await deliveries.save(emailDelivery);
  *   });
  */
+import type { MemberRepository, OrganizationRepository } from './account-repositories.js';
 import type { DeliveryRepository } from './delivery-repository.js';
 import type { NotificationRepository } from './notification-repository.js';
 
@@ -24,6 +25,8 @@ import type { NotificationRepository } from './notification-repository.js';
 export interface TransactionalRepositories {
   readonly notifications: NotificationRepository;
   readonly deliveries: DeliveryRepository;
+  readonly organizations: OrganizationRepository;
+  readonly members: MemberRepository;
 }
 
 export interface UnitOfWork {
