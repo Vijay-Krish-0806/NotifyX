@@ -19,6 +19,7 @@
     "@nestjs/terminus": "12.2.0",
     "@notifyx/core": "workspace:*",
     "@notifyx/infrastructure": "workspace:*",
+    "jose": "6.2.19",
     "nestjs-pino": "5.3.2",
     "pino": "10.4.0",
     "pino-http": "11.0.0",

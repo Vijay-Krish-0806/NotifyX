@@ -17,7 +17,6 @@ import type { AppConfig } from '../src/config/config.schema.js';
 import {
   API_KEY_AUTHENTICATOR,
   type Authenticator,
-  RejectAllAuthenticator,
   SESSION_AUTHENTICATOR,
 } from '../src/gateway/authenticator.js';
 import { buildCorsOptions } from '../src/http/cors.js';
@@ -41,6 +40,8 @@ export const TEST_CONFIG: AppConfig = {
   kafka: { brokers: ['127.0.0.1:1'] },
   dashboard: { origin: 'http://127.0.0.1:3001' },
   shutdown: { drainMs: 0 },
+  // A fixed test-only secret: tests can sign their own tokens with it (a forged or expired one).
+  auth: { jwtSecret: 'test-only-jwt-secret-at-least-32-bytes', accessTokenTtlSeconds: 900 },
 };
 
 /** A stand-in for one client. Tests swap `ping` to make the dependency up, down or slow. */
@@ -64,7 +65,10 @@ export interface TestAppOptions {
   readonly shutdownDrainMs?: number;
   /** Extra controllers, for tests that need routes the app does not have yet. */
   readonly controllers?: Type[];
-  /** Stand-ins for the gateway's authenticators; both reject everyone unless replaced. */
+  /**
+   * Stand-ins for the gateway's authenticators. Left out, the real ones run: Bearer access tokens
+   * for sessions, and (until M3 step 3) reject-all for API keys.
+   */
   readonly sessionAuthenticator?: Authenticator;
   readonly apiKeyAuthenticator?: Authenticator;
 }
@@ -79,7 +83,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     shutdown: { drainMs: options.shutdownDrainMs ?? TEST_CONFIG.shutdown.drainMs },
   };
 
-  const moduleRef = await Test.createTestingModule({
+  let builder = Test.createTestingModule({
     imports: [AppModule.register(config)],
     controllers: options.controllers ?? [],
   })
@@ -89,18 +93,23 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     .useValue(redis)
     .overrideProvider(KafkaAdminClient)
     .useValue(kafka)
-    .overrideProvider(SESSION_AUTHENTICATOR)
-    .useValue(options.sessionAuthenticator ?? new RejectAllAuthenticator())
-    .overrideProvider(API_KEY_AUTHENTICATOR)
-    .useValue(options.apiKeyAuthenticator ?? new RejectAllAuthenticator())
     // In memory instead of Postgres, so `pnpm test` needs no Docker and no test can touch a
     // real database by accident.
     .overrideProvider(UNIT_OF_WORK)
     .useValue(unitOfWork)
     // Real argon2id at the smallest cost: the production cost adds ~30 ms per hash.
     .overrideProvider(PASSWORD_HASHER)
-    .useValue(new Argon2idPasswordHasher({ memoryKib: 8, passes: 1, parallelism: 1 }))
-    .compile();
+    .useValue(new Argon2idPasswordHasher({ memoryKib: 8, passes: 1, parallelism: 1 }));
+
+  if (options.sessionAuthenticator !== undefined) {
+    builder = builder
+      .overrideProvider(SESSION_AUTHENTICATOR)
+      .useValue(options.sessionAuthenticator);
+  }
+  if (options.apiKeyAuthenticator !== undefined) {
+    builder = builder.overrideProvider(API_KEY_AUTHENTICATOR).useValue(options.apiKeyAuthenticator);
+  }
+  const moduleRef = await builder.compile();
 
   // Same CORS options as main.ts, so the CORS tests check the production settings.
   // Options class has only optional data fields; a literal is Nest's documented usage.

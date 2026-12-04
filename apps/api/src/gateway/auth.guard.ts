@@ -13,7 +13,7 @@
  *   'public'              -> allowed, no tenant.
  *   'session' / 'apiKey'  -> ask THAT strategy's authenticator only. A valid API key does not
  *                            open a console route, and a session does not open /v1/*.
- *   not authenticated     -> 401.
+ *   not authenticated     -> 401, with the strategy's WWW-Authenticate challenge.
  *   authenticator throws  -> the error propagates and Nest answers 500: fail closed.
  */
 import {
@@ -24,7 +24,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { type AuthStrategy, RequireAuth } from './auth-strategy.js';
 import {
   API_KEY_AUTHENTICATOR,
@@ -60,6 +60,14 @@ export class AuthGuard implements CanActivate {
     const result = await authenticator.authenticate(request);
 
     if (!result.authenticated) {
+      // Set on the response before throwing: Nest's exception handler writes the 401 body on
+      // this same response object, and headers already set stay on it.
+      if (authenticator.challenge !== undefined) {
+        context
+          .switchToHttp()
+          .getResponse<Response>()
+          .setHeader('WWW-Authenticate', authenticator.challenge);
+      }
       // The message is deliberately the same for "no credential", "wrong credential" and
       // "revoked credential": telling them apart helps an attacker probing keys, not a user.
       throw new UnauthorizedException();

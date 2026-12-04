@@ -34,6 +34,7 @@ Pinned exactly in `package.json` / `pnpm-lock.yaml`.
 | supertest                                       | 7.3.2                   |                                                                                     |
 | reflect-metadata / rxjs                         | 0.2.2 / 7.8.2           | Nest peer dependencies                                                              |
 | @nestjs/terminus                                | 12.2.0                  | Readiness checks; custom indicators, `degradedOnFailure()` for Kafka, SIGTERM drain |
+| jose                                            | 6.2.19                  | Console access tokens (HS256 JWT); no dependencies. Does not check HMAC key length  |
 
 ### packages/core (`@notifyx/core`)
 
@@ -154,21 +155,23 @@ Named volumes: `postgres-data`, `redis-data`, `kafka-data` (prefixed `notifyx_` 
 
 Local values for all of them live in `.env.example` (copy to `.env`, which is git-ignored). `pnpm dev` and `pnpm infra:*` load `.env`; each app validates only what it uses. Production never reads a file: the platform injects real variables.
 
-| Name                       | Used by                 | Default         | Notes                                                                                                                                            |
-| -------------------------- | ----------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `POSTGRES_USER`            | compose (postgres)      | `notifyx`       | Dev-only default                                                                                                                                 |
-| `POSTGRES_PASSWORD`        | compose (postgres)      | `notifyx_dev`   | Dev-only default; port bound to 127.0.0.1                                                                                                        |
-| `POSTGRES_DB`              | compose (postgres)      | `notifyx`       |                                                                                                                                                  |
-| `NODE_ENV`                 | api, worker             | none (required) | `development`, `test` or `production`; API refuses to start without it                                                                           |
-| `API_PORT`                 | api                     | `3000`          | Integer 1–65535                                                                                                                                  |
-| `LOG_LEVEL`                | api, worker             | `info`          | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                           |
-| `DATABASE_URL`             | api, worker, prisma CLI | none (required) | `postgres://` or `postgresql://` URL; contains the password, never logged. Local: `postgresql://notifyx:notifyx_dev@127.0.0.1:5433/notifyx`      |
-| `REDIS_URL`                | api                     | none (required) | `redis://` or `rediss://`. Local: `redis://127.0.0.1:6379`                                                                                       |
-| `KAFKA_BROKERS`            | api, worker             | none (required) | Comma-separated `host:port` bootstrap list. Local (host): `127.0.0.1:9094`                                                                       |
-| `SHUTDOWN_DRAIN_MS`        | api                     | `5000`          | 0–60000. After SIGTERM, readiness reports 503 `shutting_down` for this long before the server closes                                             |
-| `DASHBOARD_ORIGIN`         | api                     | none (required) | The one browser origin CORS allows, e.g. `http://127.0.0.1:3001`. Exact origin: no path, no trailing slash                                       |
-| `NEXT_PUBLIC_API_URL`      | dashboard (build time)  | none (required) | API base URL, e.g. `http://127.0.0.1:3000`. Inlined into the browser bundle at `next build`: public, never a secret; changing it needs a rebuild |
-| `WORKER_CHECK_INTERVAL_MS` | worker                  | `30000`         | 1000–600000. How often the worker's dependency monitor checks Postgres and Kafka; it logs only changes of state                                  |
+| Name                       | Used by                 | Default         | Notes                                                                                                                                                  |
+| -------------------------- | ----------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POSTGRES_USER`            | compose (postgres)      | `notifyx`       | Dev-only default                                                                                                                                       |
+| `POSTGRES_PASSWORD`        | compose (postgres)      | `notifyx_dev`   | Dev-only default; port bound to 127.0.0.1                                                                                                              |
+| `POSTGRES_DB`              | compose (postgres)      | `notifyx`       |                                                                                                                                                        |
+| `NODE_ENV`                 | api, worker             | none (required) | `development`, `test` or `production`; API refuses to start without it                                                                                 |
+| `API_PORT`                 | api                     | `3000`          | Integer 1–65535                                                                                                                                        |
+| `LOG_LEVEL`                | api, worker             | `info`          | `fatal` `error` `warn` `info` `debug` `trace` `silent`                                                                                                 |
+| `DATABASE_URL`             | api, worker, prisma CLI | none (required) | `postgres://` or `postgresql://` URL; contains the password, never logged. Local: `postgresql://notifyx:notifyx_dev@127.0.0.1:5433/notifyx`            |
+| `REDIS_URL`                | api                     | none (required) | `redis://` or `rediss://`. Local: `redis://127.0.0.1:6379`                                                                                             |
+| `KAFKA_BROKERS`            | api, worker             | none (required) | Comma-separated `host:port` bootstrap list. Local (host): `127.0.0.1:9094`                                                                             |
+| `SHUTDOWN_DRAIN_MS`        | api                     | `5000`          | 0–60000. After SIGTERM, readiness reports 503 `shutting_down` for this long before the server closes                                                   |
+| `DASHBOARD_ORIGIN`         | api                     | none (required) | The one browser origin CORS allows, e.g. `http://127.0.0.1:3001`. Exact origin: no path, no trailing slash                                             |
+| `JWT_SECRET`               | api                     | none (required) | Signs and verifies console access tokens (HS256). At least 32 bytes (RFC 7518 3.2). Secret: never logged; `.env.example` holds a public dev-only value |
+| `ACCESS_TOKEN_TTL_SECONDS` | api                     | `900`           | 60–3600. Access token lifetime; access tokens cannot be revoked early, so keep it short                                                                |
+| `NEXT_PUBLIC_API_URL`      | dashboard (build time)  | none (required) | API base URL, e.g. `http://127.0.0.1:3000`. Inlined into the browser bundle at `next build`: public, never a secret; changing it needs a rebuild       |
+| `WORKER_CHECK_INTERVAL_MS` | worker                  | `30000`         | 1000–600000. How often the worker's dependency monitor checks Postgres and Kafka; it logs only changes of state                                        |
 
 ## Continuous integration
 
@@ -236,12 +239,13 @@ _None yet (M7)._
 
 ## Endpoints
 
-| Method | Path                     | App | Auth   | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------ | ------------------------ | --- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| GET    | `/health/live`           | api | public | Liveness: `{"status":"ok"}`, checks nothing external; not request-logged                                                                                                                                                                                                                                                                                                                                                                               |
-| GET    | `/health/ready`          | api | public | Readiness (Terminus shape). Postgres, Redis critical: down → 503 `error`. Kafka reported: down → 200 `degraded`. After SIGTERM → 503 `shutting_down`. Failures say only `unreachable`; the real error is logged once per state change. Not request-logged                                                                                                                                                                                              |
-| POST   | `/console/auth/register` | api | public | Body `{ organizationName (1–100), email, password }`. Password 15–256 characters (code points), no composition rules (NIST SP 800-63B-4). Creates the organization and its first member in one transaction; email trimmed + lowercased, unique across tenants. 201 `{ organizationId, memberId }`; 409 if the email has an account (known enumeration trade-off until email verification); 400 `{ issues: [{ path, message }] }`, never echoing values |
-| POST   | `/console/auth/login`    | api | public | Body `{ email, password }`. 200 `{ organizationId, memberId }` (M3 step 2a; step 2b returns an access token). 401 `Invalid email or password` for an unknown email and a wrong password alike; an unknown email is still checked against a dummy hash so both take the hash's time                                                                                                                                                                     |
+| Method | Path                     | App | Auth    | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------ | ------------------------ | --- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/health/live`           | api | public  | Liveness: `{"status":"ok"}`, checks nothing external; not request-logged                                                                                                                                                                                                                                                                                                                                                                               |
+| GET    | `/health/ready`          | api | public  | Readiness (Terminus shape). Postgres, Redis critical: down → 503 `error`. Kafka reported: down → 200 `degraded`. After SIGTERM → 503 `shutting_down`. Failures say only `unreachable`; the real error is logged once per state change. Not request-logged                                                                                                                                                                                              |
+| POST   | `/console/auth/register` | api | public  | Body `{ organizationName (1–100), email, password }`. Password 15–256 characters (code points), no composition rules (NIST SP 800-63B-4). Creates the organization and its first member in one transaction; email trimmed + lowercased, unique across tenants. 201 `{ organizationId, memberId }`; 409 if the email has an account (known enumeration trade-off until email verification); 400 `{ issues: [{ path, message }] }`, never echoing values |
+| POST   | `/console/auth/login`    | api | public  | Body `{ email, password }`. 200 `{ accessToken, tokenType: "Bearer", expiresIn }` with `Cache-Control: no-store`. 401 `Invalid email or password` for an unknown email and a wrong password alike; an unknown email is still checked against a dummy hash so both take the hash's time                                                                                                                                                                 |
+| GET    | `/console/me`            | api | session | `Authorization: Bearer <access token>`. 200 `{ organizationId, memberId }`, read from the verified token (no database lookup). 401 with `WWW-Authenticate: Bearer realm="notifyx-console"`                                                                                                                                                                                                                                                             |
 
 Auth (gateway module, `apps/api/src/gateway/`): a global guard that **denies by default**. Every
 route declares `@Public()`, `@SessionAuth()` (console, `/console/*`) or `@ApiKeyAuth()` (public API,
@@ -249,8 +253,16 @@ route declares `@Public()`, `@SessionAuth()` (console, `/console/*`) or `@ApiKey
 for every reason; an authenticator error → 500. Each strategy asks only its own authenticator
 (`SESSION_AUTHENTICATOR`, `API_KEY_AUTHENTICATOR`), which returns a `TenantContext`
 (`organizationId` + member or API-key actor, defined in core); controllers get it only through
-`@Tenant()`. Until M3 steps 2 and 3 both authenticators reject everyone. In the Auth column below,
-`public` means `@Public()`.
+`@Tenant()`. A 401 carries the strategy's `WWW-Authenticate` challenge. In the Auth column below,
+`public` means `@Public()` and `session` means `@SessionAuth()`.
+
+Session (`gateway/session/`): `BearerSessionAuthenticator` reads `Authorization: Bearer <token>`
+(scheme case-insensitive). The token is a JWT signed by `AccessTokens` with jose: header
+`alg: HS256`, `typ: at+jwt`; claims `iss` `notifyx-api`, `aud` `notifyx-console`, `sub` member ID,
+`org` organization ID, `iat`, `exp` (`ACCESS_TOKEN_TTL_SECONDS`). Verification pins the algorithm
+to HS256, requires typ, iss, aud, exp, iat and sub, uses the `Clock` port and a 5 s clock
+tolerance. No database lookup, so a token stays valid until `exp` even if the member is removed.
+The API key authenticator still rejects everyone until M3 step 3.
 
 CORS: only `DASHBOARD_ORIGIN` may read responses from a browser; `x-request-id` is exposed to it; preflights cached 600 s; credentials off until M3.
 

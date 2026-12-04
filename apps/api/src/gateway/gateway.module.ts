@@ -13,17 +13,21 @@ import {
 } from './authenticator.js';
 import { ConsoleAuthController } from './console-auth/console-auth.controller.js';
 import { ConsoleAuthService } from './console-auth/console-auth.service.js';
+import { AccessTokens } from './session/access-tokens.js';
+import { BearerSessionAuthenticator } from './session/bearer-session.authenticator.js';
 
 @Module({
   controllers: [ConsoleAuthController],
   providers: [
     ConsoleAuthService,
+    // Deliberately not exported: only the gateway issues and checks tokens (hard rule 3).
+    AccessTokens,
     // APP_GUARD makes AuthGuard run for every route of the whole app, whichever module
     // declares the controller. Registering it per controller with @UseGuards() would mean one
     // forgotten line leaves a controller unprotected.
     { provide: APP_GUARD, useClass: AuthGuard },
-    // Placeholders until M3 steps 2 and 3: protected routes answer 401.
-    { provide: SESSION_AUTHENTICATOR, useClass: RejectAllAuthenticator },
+    { provide: SESSION_AUTHENTICATOR, useClass: BearerSessionAuthenticator },
+    // Placeholder until M3 step 3: /v1/* routes answer 401.
     { provide: API_KEY_AUTHENTICATOR, useClass: RejectAllAuthenticator },
   ],
 })

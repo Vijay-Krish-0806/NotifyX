@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { InfrastructureModule } from '@notifyx/infrastructure';
 import { LoggerModule } from 'nestjs-pino';
+import { AccountModule } from './account/account.module.js';
 import { APP_CONFIG, AppConfigModule } from './config/app-config.module.js';
 import type { AppConfig } from './config/config.schema.js';
 import { GatewayModule } from './gateway/gateway.module.js';
@@ -49,6 +50,8 @@ export class AppModule {
         // Authentication for every route: see gateway/auth.guard.ts.
         GatewayModule,
         HealthModule,
+        // Feature modules: they get a verified tenant through @Tenant(), never a credential.
+        AccountModule,
       ],
     };
   }

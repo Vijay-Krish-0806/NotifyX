@@ -11,20 +11,26 @@ import {
   Body,
   ConflictException,
   Controller,
+  Header,
   HttpCode,
   Post,
   UnauthorizedException,
 } from '@nestjs/common';
-import { EmailAlreadyRegisteredError, type MemberId, type OrganizationId } from '@notifyx/core';
+import { EmailAlreadyRegisteredError } from '@notifyx/core';
 import { validateBody } from '../../http/validate-body.js';
 import { Public } from '../auth-strategy.js';
 import { ConsoleAuthService, type Registered } from './console-auth.service.js';
 import { loginBodySchema, registerBodySchema } from './console-auth.schemas.js';
 
-/** Step 2a's login answer. Step 2b replaces it with an access token. */
+/**
+ * The field names follow OAuth 2.0's token response (RFC 6749 section 5.1) in camelCase, so the
+ * shape is familiar: the token, how to send it ("Bearer"), and seconds until it expires, so the
+ * dashboard can refresh just before instead of waiting for a 401.
+ */
 export interface LoginResponse {
-  readonly organizationId: OrganizationId;
-  readonly memberId: MemberId;
+  readonly accessToken: string;
+  readonly tokenType: 'Bearer';
+  readonly expiresIn: number;
 }
 
 @Public()
@@ -52,13 +58,20 @@ export class ConsoleAuthController {
 
   @Post('login')
   @HttpCode(200)
+  // A response carrying a token must never be stored by a browser cache or a proxy, where the
+  // next user of a shared computer, or the proxy's operator, could read it (RFC 6749 5.1).
+  @Header('Cache-Control', 'no-store')
   async login(@Body() body: unknown): Promise<LoginResponse> {
     const { email, password } = validateBody(loginBodySchema, body);
-    const result = await this.auth.checkCredentials(email, password);
-    if (!result.verified) {
+    const outcome = await this.auth.logIn(email, password);
+    if (!outcome.loggedIn) {
       // One message for "no such email" and "wrong password", so it reveals neither.
       throw new UnauthorizedException('Invalid email or password');
     }
-    return { organizationId: result.member.organizationId, memberId: result.member.id };
+    return {
+      accessToken: outcome.accessToken.token,
+      tokenType: 'Bearer',
+      expiresIn: outcome.accessToken.expiresInSeconds,
+    };
   }
 }

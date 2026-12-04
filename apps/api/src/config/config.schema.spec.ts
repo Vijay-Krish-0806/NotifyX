@@ -9,6 +9,7 @@ const REQUIRED_ENV = {
   REDIS_URL: 'redis://127.0.0.1:6379',
   KAFKA_BROKERS: '127.0.0.1:9094',
   DASHBOARD_ORIGIN: 'http://127.0.0.1:3001',
+  JWT_SECRET: 'a-test-secret-of-at-least-32-bytes',
 } as const;
 
 describe('parseConfig', () => {
@@ -26,6 +27,7 @@ describe('parseConfig', () => {
         kafka: { brokers: ['127.0.0.1:9094'] },
         dashboard: { origin: 'http://127.0.0.1:3001' },
         shutdown: { drainMs: 5000 },
+        auth: { jwtSecret: REQUIRED_ENV.JWT_SECRET, accessTokenTtlSeconds: 900 },
       },
     });
   });
@@ -43,19 +45,23 @@ describe('parseConfig', () => {
     expect(result.success && Object.isFrozen(result.config.kafka.brokers)).toBe(true);
   });
 
-  it.each(['NODE_ENV', 'DATABASE_URL', 'REDIS_URL', 'KAFKA_BROKERS', 'DASHBOARD_ORIGIN'] as const)(
-    'reports a missing %s by name',
-    (name) => {
-      // Copy every variable except `name`.
-      const environment = Object.fromEntries(
-        Object.entries(REQUIRED_ENV).filter(([key]) => key !== name),
-      );
+  it.each([
+    'NODE_ENV',
+    'DATABASE_URL',
+    'REDIS_URL',
+    'KAFKA_BROKERS',
+    'DASHBOARD_ORIGIN',
+    'JWT_SECRET',
+  ] as const)('reports a missing %s by name', (name) => {
+    // Copy every variable except `name`.
+    const environment = Object.fromEntries(
+      Object.entries(REQUIRED_ENV).filter(([key]) => key !== name),
+    );
 
-      const result = parseConfig(environment);
+    const result = parseConfig(environment);
 
-      expect(!result.success && result.issues).toEqual([expect.stringMatching(`^${name}: `)]);
-    },
-  );
+    expect(!result.success && result.issues).toEqual([expect.stringMatching(`^${name}: `)]);
+  });
 
   it.each(['abc', '0', '70000', '3000.5', ''])('rejects API_PORT=%j', (port) => {
     const result = parseConfig({ ...REQUIRED_ENV, API_PORT: port });
@@ -99,12 +105,33 @@ describe('parseConfig', () => {
     },
   );
 
+  it('rejects a JWT_SECRET shorter than 32 bytes, without echoing it', () => {
+    const result = parseConfig({ ...REQUIRED_ENV, JWT_SECRET: 'thirty-one-bytes-is-one-too-few' });
+
+    expect(!result.success && result.issues).toEqual([expect.stringMatching(/^JWT_SECRET: /)]);
+    expect(!result.success && result.issues.join('\n')).not.toContain('one-too-few');
+  });
+
+  it('counts JWT_SECRET in bytes: 16 two-byte characters are long enough', () => {
+    const result = parseConfig({ ...REQUIRED_ENV, JWT_SECRET: 'é'.repeat(16) });
+
+    expect(result.success).toBe(true);
+  });
+
+  it.each(['59', '3601', '900.5'])('rejects ACCESS_TOKEN_TTL_SECONDS=%j', (ttl) => {
+    const result = parseConfig({ ...REQUIRED_ENV, ACCESS_TOKEN_TTL_SECONDS: ttl });
+
+    expect(!result.success && result.issues).toEqual([
+      expect.stringMatching(/^ACCESS_TOKEN_TTL_SECONDS: /),
+    ]);
+  });
+
   it('reports every invalid variable at once, not just the first', () => {
     const result = parseConfig({ API_PORT: 'abc', LOG_LEVEL: 'loud' });
 
-    // NODE_ENV, DATABASE_URL, REDIS_URL, KAFKA_BROKERS and DASHBOARD_ORIGIN missing;
-    // API_PORT and LOG_LEVEL invalid.
-    expect(!result.success && result.issues.length).toBe(7);
+    // NODE_ENV, DATABASE_URL, REDIS_URL, KAFKA_BROKERS, DASHBOARD_ORIGIN and JWT_SECRET
+    // missing; API_PORT and LOG_LEVEL invalid.
+    expect(!result.success && result.issues.length).toBe(8);
   });
 
   it('never echoes the rejected value in an issue', () => {

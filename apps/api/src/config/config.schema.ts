@@ -30,6 +30,13 @@ const MAX_TCP_PORT = 65_535;
 // Kubernetes' default 30s grace period, leaving time to finish requests and close clients.
 const DEFAULT_SHUTDOWN_DRAIN_MS = 5_000;
 const MAX_SHUTDOWN_DRAIN_MS = 60_000;
+// HS256 is HMAC-SHA-256, and RFC 7518 section 3.2 requires its key to be at least as long as the
+// hash: 256 bits = 32 bytes. jose 6.2.19 does NOT check this (it accepts a 1-byte secret), so we do.
+const MIN_JWT_SECRET_BYTES = 32;
+// 15 minutes: how long a stolen access token stays usable, since nothing can revoke it early.
+const DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 900;
+const MIN_ACCESS_TOKEN_TTL_SECONDS = 60;
+const MAX_ACCESS_TOKEN_TTL_SECONDS = 3_600;
 
 /**
  * A browser origin: scheme://host[:port], nothing else. The browser's Origin header never has a
@@ -80,6 +87,27 @@ const environmentSchema = z.object({
   // dashboard's address differs per environment, and a wrong default would block it.
   DASHBOARD_ORIGIN: originSetting,
 
+  // The key that signs and verifies console access tokens (gateway/session/access-tokens.ts).
+  // Whoever holds it can mint a token for ANY member of ANY organization, so: required, no
+  // default (a default would be a key everyone who read this repo knows), long enough to resist
+  // guessing, and never logged (issues never echo values). Generate one with
+  //   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+  // Bytes, not characters, because HMAC uses the UTF-8 bytes: 'é' is 2 bytes.
+  JWT_SECRET: z
+    .string()
+    .refine((value) => Buffer.byteLength(value, 'utf8') >= MIN_JWT_SECRET_BYTES, {
+      error: `Must be at least ${String(MIN_JWT_SECRET_BYTES)} bytes (256 bits) for HS256`,
+    }),
+  // Access tokens are checked without a database lookup, so they cannot be revoked: a stolen one
+  // works until it expires. Short means less damage; too short means the dashboard refreshes
+  // constantly. The upper bound stops a typo (36000) from making tokens live for 10 hours.
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(MIN_ACCESS_TOKEN_TTL_SECONDS)
+    .max(MAX_ACCESS_TOKEN_TTL_SECONDS)
+    .default(DEFAULT_ACCESS_TOKEN_TTL_SECONDS),
+
   // How long the API keeps answering after SIGTERM while readiness already reports
   // "shutting down". Load balancers poll readiness, so they need a few seconds to notice and
   // stop sending traffic. Closing immediately would cut off requests still on their way.
@@ -108,6 +136,7 @@ export interface AppConfig {
   readonly kafka: { readonly brokers: readonly string[] };
   readonly dashboard: { readonly origin: string };
   readonly shutdown: { readonly drainMs: number };
+  readonly auth: { readonly jwtSecret: string; readonly accessTokenTtlSeconds: number };
 }
 
 /**
@@ -156,6 +185,10 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ConfigParseResult {
       kafka: Object.freeze({ brokers: Object.freeze(values.KAFKA_BROKERS) }),
       dashboard: Object.freeze({ origin: values.DASHBOARD_ORIGIN }),
       shutdown: Object.freeze({ drainMs: values.SHUTDOWN_DRAIN_MS }),
+      auth: Object.freeze({
+        jwtSecret: values.JWT_SECRET,
+        accessTokenTtlSeconds: values.ACCESS_TOKEN_TTL_SECONDS,
+      }),
     }),
   };
 }

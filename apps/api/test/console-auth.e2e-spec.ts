@@ -1,15 +1,26 @@
 /**
- * Console sign-up and login over real HTTP, against the real AppModule with in-memory storage.
+ * Console sign-up, login and the session it opens, over real HTTP, against the real AppModule
+ * (real guard, real BearerSessionAuthenticator, real tokens) with in-memory storage.
  */
 import type { INestApplication } from '@nestjs/common';
+import { SignJWT } from 'jose';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestApp } from './test-app.js';
+import { createTestApp, TEST_CONFIG } from './test-app.js';
 import type { InMemoryUnitOfWork } from './fakes/in-memory-unit-of-work.js';
 
 const PASSWORD = 'correct horse battery staple';
 const UUID = /^[0-9a-f-]{36}$/;
+// Three base64url parts joined by dots: header.payload.signature.
+const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
+const SESSION_CHALLENGE = 'Bearer realm="notifyx-console"';
+
+interface LoginBody {
+  readonly accessToken: string;
+  readonly tokenType: string;
+  readonly expiresIn: number;
+}
 
 describe('console auth', () => {
   let app: INestApplication<App>;
@@ -27,6 +38,12 @@ describe('console auth', () => {
     request(app.getHttpServer()).post('/console/auth/register').send(body);
   const login = (body: object) =>
     request(app.getHttpServer()).post('/console/auth/login').send(body);
+  const me = (authorization?: string) => {
+    const call = request(app.getHttpServer()).get('/console/me');
+    return authorization === undefined ? call : call.set('Authorization', authorization);
+  };
+  const memberWithEmail = (email: string) =>
+    [...unitOfWork.membersByEmail.values()].find((candidate) => candidate.email === email);
 
   describe('POST /console/auth/register', () => {
     it('creates an organization and its first member without any credential', async () => {
@@ -108,17 +125,20 @@ describe('console auth', () => {
       });
     });
 
-    it('accepts the right email and password, and names the member and organization', async () => {
+    it('answers the right email and password with a Bearer access token', async () => {
       const response = await login({ email: 'Hank@Globex.example', password: PASSWORD });
 
-      const member = [...unitOfWork.membersByEmail.values()].find(
-        (candidate) => candidate.email === 'hank@globex.example',
-      );
+      const body = response.body as LoginBody;
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({
-        organizationId: member?.organizationId,
-        memberId: member?.id,
-      });
+      expect(body.accessToken).toMatch(JWT);
+      expect(body.tokenType).toBe('Bearer');
+      expect(body.expiresIn).toBe(TEST_CONFIG.auth.accessTokenTtlSeconds);
+    });
+
+    it('forbids caches from storing the response that carries the token', async () => {
+      const response = await login({ email: 'hank@globex.example', password: PASSWORD });
+
+      expect(response.headers['cache-control']).toBe('no-store');
     });
 
     it('answers a wrong password and an unknown email identically', async () => {
@@ -137,6 +157,72 @@ describe('console auth', () => {
       const response = await login({ email: 'hank@globex.example' });
 
       expect(response.status).toBe(400);
+    });
+  });
+
+  describe('GET /console/me', () => {
+    let accessToken: string;
+
+    beforeAll(async () => {
+      await register({
+        organizationName: 'Initech',
+        email: 'peter@initech.example',
+        password: PASSWORD,
+      });
+      const response = await login({ email: 'peter@initech.example', password: PASSWORD });
+      ({ accessToken } = response.body as LoginBody);
+    });
+
+    it('names the member and organization the access token belongs to', async () => {
+      const response = await me(`Bearer ${accessToken}`);
+
+      const member = memberWithEmail('peter@initech.example');
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        organizationId: member?.organizationId,
+        memberId: member?.id,
+      });
+    });
+
+    it('accepts the scheme name in any case, as HTTP requires', async () => {
+      const response = await me(`bearer ${accessToken}`);
+
+      expect(response.status).toBe(200);
+    });
+
+    it('answers 401 with a Bearer challenge when no token is sent', async () => {
+      const response = await me();
+
+      expect(response.status).toBe(401);
+      expect(response.headers['www-authenticate']).toBe(SESSION_CHALLENGE);
+    });
+
+    it('rejects a token signed with another secret exactly like a missing one', async () => {
+      const forged = await new SignJWT({ org: 'any-organization' })
+        .setProtectedHeader({ alg: 'HS256', typ: 'at+jwt' })
+        .setIssuer('notifyx-api')
+        .setAudience('notifyx-console')
+        .setSubject('any-member')
+        .setIssuedAt()
+        .setExpirationTime('15m')
+        .sign(new TextEncoder().encode('an-attackers-guess-at-the-secret-32b'));
+
+      const withForged = await me(`Bearer ${forged}`);
+      const without = await me();
+
+      expect(withForged.status).toBe(401);
+      expect(withForged.body).toEqual(without.body);
+    });
+
+    it.each([
+      ['another scheme', 'Basic cGV0ZXI6c2VjcmV0'],
+      ['the scheme without a token', 'Bearer'],
+      ['two tokens', 'Bearer aaa.bbb.ccc ddd.eee.fff'],
+      ['a token that is not a JWT', 'Bearer not-a-jwt'],
+    ])('rejects %s', async (_case, authorization) => {
+      const response = await me(authorization);
+
+      expect(response.status).toBe(401);
     });
   });
 });

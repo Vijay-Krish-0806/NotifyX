@@ -2,8 +2,8 @@
  * Console sign-up and password check. Lives in the gateway because hard rule 3 puts all
  * authentication there; it uses core's ports for everything else (storage, IDs, time, hashing).
  *
- * Step 2a only proves the credentials. Step 2b turns a successful login into an access token,
- * and step 2c adds the refresh token.
+ * A successful login returns a short-lived access token (session/access-tokens.ts); step 2c adds
+ * the refresh token.
  */
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
@@ -20,6 +20,7 @@ import {
   type UnitOfWork,
 } from '@notifyx/core';
 import { CLOCK, ID_GENERATOR, PASSWORD_HASHER, UNIT_OF_WORK } from '@notifyx/infrastructure';
+import { AccessTokens, type IssuedAccessToken } from '../session/access-tokens.js';
 
 export interface RegisterInput {
   readonly organizationName: string;
@@ -36,6 +37,10 @@ export interface Registered {
 export type CredentialCheck =
   { readonly verified: true; readonly member: Member } | { readonly verified: false };
 
+export type LoginOutcome =
+  | { readonly loggedIn: true; readonly accessToken: IssuedAccessToken }
+  | { readonly loggedIn: false };
+
 @Injectable()
 export class ConsoleAuthService {
   private dummyHash: Promise<string> | undefined;
@@ -45,6 +50,7 @@ export class ConsoleAuthService {
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
     @Inject(ID_GENERATOR) private readonly ids: IdGenerator,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly accessTokens: AccessTokens,
   ) {}
 
   /**
@@ -71,6 +77,18 @@ export class ConsoleAuthService {
     });
 
     return { organizationId, memberId };
+  }
+
+  /** Checks the password and, only if it matches, issues an access token for that member. */
+  async logIn(email: string, password: string): Promise<LoginOutcome> {
+    const result = await this.checkCredentials(email, password);
+    if (!result.verified) return { loggedIn: false };
+
+    const accessToken = await this.accessTokens.issue({
+      memberId: result.member.id,
+      organizationId: result.member.organizationId,
+    });
+    return { loggedIn: true, accessToken };
   }
 
   async checkCredentials(email: string, password: string): Promise<CredentialCheck> {

@@ -6,8 +6,8 @@
  * pattern: the guard holds two authenticators behind one interface and picks by route, and
  * each one can be built, replaced and tested on its own.
  *
- * Step 1 binds both tokens to RejectAllAuthenticator, so every protected route answers 401
- * until a real one exists: the session authenticator in M3 step 2, the API key one in step 3.
+ * The session token is bound to BearerSessionAuthenticator (session/). The API key token stays
+ * bound to RejectAllAuthenticator, so /v1/* routes answer 401 until M3 step 3.
  */
 import type { TenantContext } from '@notifyx/core';
 import type { Request } from 'express';
@@ -23,6 +23,13 @@ export type AuthenticationResult =
   | { readonly authenticated: false };
 
 export interface Authenticator {
+  /**
+   * The `WWW-Authenticate` value for a 401 (RFC 9110 section 11.6.1 says a 401 MUST carry one):
+   * it tells the client which scheme to retry with, e.g. 'Bearer realm="notifyx-console"'.
+   * Optional only because the placeholder has no scheme yet.
+   */
+  readonly challenge?: string;
+
   /**
    * Gets the whole request because where the credential lives (a header, a cookie) is each
    * strategy's own decision, made in steps 2 and 3.

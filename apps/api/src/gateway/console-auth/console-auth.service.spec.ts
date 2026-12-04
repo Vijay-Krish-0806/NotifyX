@@ -2,6 +2,8 @@ import { normalizeEmail } from '@notifyx/core';
 import { Argon2idPasswordHasher, UuidV7IdGenerator } from '@notifyx/infrastructure';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemoryUnitOfWork } from '../../../test/fakes/in-memory-unit-of-work.js';
+import { TEST_CONFIG } from '../../../test/test-app.js';
+import { AccessTokens } from '../session/access-tokens.js';
 import { ConsoleAuthService } from './console-auth.service.js';
 
 const NOW = new Date('2026-12-03T10:00:00.000Z');
@@ -10,15 +12,22 @@ const PASSWORD = 'correct horse battery staple';
 describe('ConsoleAuthService', () => {
   let unitOfWork: InMemoryUnitOfWork;
   let hasher: Argon2idPasswordHasher;
+  let accessTokens: AccessTokens;
   let service: ConsoleAuthService;
 
   beforeEach(() => {
     unitOfWork = new InMemoryUnitOfWork();
     // Real argon2id at the smallest cost: real hashing behaviour, fast tests.
     hasher = new Argon2idPasswordHasher({ memoryKib: 8, passes: 1, parallelism: 1 });
-    service = new ConsoleAuthService(unitOfWork, hasher, new UuidV7IdGenerator(), {
-      now: () => NOW,
-    });
+    const clock = { now: () => NOW };
+    accessTokens = new AccessTokens(TEST_CONFIG, clock);
+    service = new ConsoleAuthService(
+      unitOfWork,
+      hasher,
+      new UuidV7IdGenerator(),
+      clock,
+      accessTokens,
+    );
   });
 
   const register = (email = 'Asha@Acme.example') =>
@@ -70,5 +79,27 @@ describe('ConsoleAuthService', () => {
     await service.checkCredentials('asha@acme.example', 'not the password at all');
 
     expect(verify).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs in with an access token that names the member and their organization', async () => {
+    const { organizationId, memberId } = await register();
+
+    const outcome = await service.logIn('asha@acme.example', PASSWORD);
+
+    const token = outcome.loggedIn ? outcome.accessToken.token : '';
+    await expect(accessTokens.verify(token)).resolves.toEqual({
+      organizationId,
+      actor: { kind: 'member', memberId },
+    });
+  });
+
+  it('issues no token for a wrong password', async () => {
+    await register();
+    const issue = vi.spyOn(accessTokens, 'issue');
+
+    const outcome = await service.logIn('asha@acme.example', 'not the password at all');
+
+    expect(outcome).toEqual({ loggedIn: false });
+    expect(issue).not.toHaveBeenCalled();
   });
 });
