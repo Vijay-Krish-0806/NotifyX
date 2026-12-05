@@ -6,7 +6,7 @@ import type { INestApplication } from '@nestjs/common';
 import { SignJWT } from 'jose';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp, TEST_CONFIG } from './test-app.js';
 import type { InMemoryUnitOfWork } from './fakes/in-memory-unit-of-work.js';
 
@@ -15,6 +15,24 @@ const UUID = /^[0-9a-f-]{36}$/;
 // Three base64url parts joined by dots: header.payload.signature.
 const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
 const SESSION_CHALLENGE = 'Bearer realm="notifyx-console"';
+const REFRESH_COOKIE = 'notifyx_refresh';
+
+/** The Set-Cookie line for the refresh cookie, if the response set one. */
+function refreshSetCookie(headers: Record<string, unknown>): string | undefined {
+  const lines = headers['set-cookie'];
+  return Array.isArray(lines)
+    ? (lines as string[]).find((line) => line.startsWith(`${REFRESH_COOKIE}=`))
+    : undefined;
+}
+
+/** Just the value of the refresh cookie, as the browser would send it back. */
+function refreshCookieValue(headers: Record<string, unknown>): string {
+  return (
+    refreshSetCookie(headers)
+      ?.split(';')[0]
+      ?.slice(REFRESH_COOKIE.length + 1) ?? ''
+  );
+}
 
 interface LoginBody {
   readonly accessToken: string;
@@ -41,6 +59,12 @@ describe('console auth', () => {
   const me = (authorization?: string) => {
     const call = request(app.getHttpServer()).get('/console/me');
     return authorization === undefined ? call : call.set('Authorization', authorization);
+  };
+  const refresh = (cookieValue?: string) => {
+    const call = request(app.getHttpServer()).post('/console/auth/refresh');
+    return cookieValue === undefined
+      ? call
+      : call.set('Cookie', `${REFRESH_COOKIE}=${cookieValue}`);
   };
   const memberWithEmail = (email: string) =>
     [...unitOfWork.membersByEmail.values()].find((candidate) => candidate.email === email);
@@ -135,6 +159,29 @@ describe('console auth', () => {
       expect(body.expiresIn).toBe(TEST_CONFIG.auth.accessTokenTtlSeconds);
     });
 
+    it('sets the refresh token as an HttpOnly, SameSite=Strict, Secure cookie on the auth path only', async () => {
+      const response = await login({ email: 'hank@globex.example', password: PASSWORD });
+
+      const cookie = refreshSetCookie(response.headers) ?? '';
+      expect(cookie).toMatch(/; HttpOnly/);
+      expect(cookie).toMatch(/; SameSite=Strict/);
+      expect(cookie).toMatch(/; Secure/);
+      expect(cookie).toMatch(/; Path=\/console\/auth;/);
+      expect(cookie).toMatch(/; Expires=/);
+    });
+
+    it('keeps the refresh token out of the body, where page scripts could read it', async () => {
+      const response = await login({ email: 'hank@globex.example', password: PASSWORD });
+
+      expect(response.text).not.toContain(refreshCookieValue(response.headers));
+    });
+
+    it('sets no cookie when the password is wrong', async () => {
+      const response = await login({ email: 'hank@globex.example', password: 'wrong password!' });
+
+      expect(refreshSetCookie(response.headers)).toBeUndefined();
+    });
+
     it('forbids caches from storing the response that carries the token', async () => {
       const response = await login({ email: 'hank@globex.example', password: PASSWORD });
 
@@ -221,6 +268,59 @@ describe('console auth', () => {
       ['a token that is not a JWT', 'Bearer not-a-jwt'],
     ])('rejects %s', async (_case, authorization) => {
       const response = await me(authorization);
+
+      expect(response.status).toBe(401);
+    });
+  });
+
+  describe('POST /console/auth/refresh', () => {
+    let loginCookie: string;
+
+    beforeAll(async () => {
+      await register({
+        organizationName: 'Umbrella',
+        email: 'alice@umbrella.example',
+        password: PASSWORD,
+      });
+    });
+
+    beforeEach(async () => {
+      // A fresh login (a new token family) for every test.
+      const response = await login({ email: 'alice@umbrella.example', password: PASSWORD });
+      loginCookie = refreshCookieValue(response.headers);
+    });
+
+    it('trades the cookie for a working access token and a new cookie', async () => {
+      const response = await refresh(loginCookie);
+
+      const { accessToken } = response.body as LoginBody;
+      expect(response.status).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(refreshCookieValue(response.headers)).not.toBe(loginCookie);
+      expect((await me(`Bearer ${accessToken}`)).status).toBe(200);
+    });
+
+    it('refuses a replayed cookie, clears it, and signs out the whole login', async () => {
+      const rotated = await refresh(loginCookie);
+      const newestCookie = refreshCookieValue(rotated.headers);
+
+      const replay = await refresh(loginCookie);
+      const afterTheft = await refresh(newestCookie);
+
+      expect(replay.status).toBe(401);
+      // An already-expired cookie of the same name tells the browser to delete it.
+      expect(refreshSetCookie(replay.headers)).toMatch(/Expires=Thu, 01 Jan 1970/);
+      expect(afterTheft.status).toBe(401);
+    });
+
+    it('answers 401 without a cookie', async () => {
+      const response = await refresh();
+
+      expect(response.status).toBe(401);
+    });
+
+    it('answers 401 for a cookie that was never issued', async () => {
+      const response = await refresh('A'.repeat(43));
 
       expect(response.status).toBe(401);
     });

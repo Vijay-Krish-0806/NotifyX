@@ -2,8 +2,9 @@
  * A UnitOfWork that keeps rows in memory, for API tests that need storage but not Postgres
  * (`pnpm test` runs without Docker).
  *
- * It copies the rules the API relies on (a taken email throws EmailAlreadyRegisteredError), but
- * NOT transactions: a write before a throw stays written. Atomicity and the real constraint are
+ * It copies the rules the API relies on (a taken email throws EmailAlreadyRegisteredError; a
+ * token is revoked only if still active), but NOT transactions or concurrency: a write before a
+ * throw stays written, and nothing runs in parallel. Atomicity and the real constraint are
  * proven against Postgres in packages/infrastructure's integration tests.
  *
  * Only the account repositories are implemented; the others reject so that a test that starts
@@ -16,6 +17,8 @@ import {
   type MemberRepository,
   type Organization,
   type OrganizationRepository,
+  type RefreshToken,
+  type RefreshTokenRepository,
   type TransactionalRepositories,
   type UnitOfWork,
 } from '@notifyx/core';
@@ -23,11 +26,13 @@ import {
 export class InMemoryUnitOfWork implements UnitOfWork {
   readonly organizations = new Map<string, Organization>();
   readonly membersByEmail = new Map<EmailAddress, Member>();
+  readonly refreshTokens = new Map<string, RefreshToken>();
 
   run<Result>(work: (repositories: TransactionalRepositories) => Promise<Result>): Promise<Result> {
     return work({
       organizations: this.organizationRepository,
       members: this.memberRepository,
+      refreshTokens: this.refreshTokenRepository,
       notifications: {
         add: unsupported('notifications'),
         findById: unsupported('notifications'),
@@ -52,6 +57,38 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       return Promise.resolve();
     },
     findByEmail: (email) => Promise.resolve(this.membersByEmail.get(email)),
+  };
+
+  private readonly refreshTokenRepository: RefreshTokenRepository = {
+    add: (token) => {
+      this.refreshTokens.set(token.id, token);
+      return Promise.resolve();
+    },
+    findByHash: (tokenHash) => {
+      const token = [...this.refreshTokens.values()].find((t) => t.tokenHash === tokenHash);
+      const owner = [...this.membersByEmail.values()].find((m) => m.id === token?.memberId);
+      return Promise.resolve(
+        token === undefined || owner === undefined
+          ? undefined
+          : { token, organizationId: owner.organizationId },
+      );
+    },
+    revokeIfActive: (id, at) => {
+      const token = this.refreshTokens.get(id);
+      if (token === undefined || token.revokedAt !== undefined) return Promise.resolve(false);
+      this.refreshTokens.set(id, { ...token, revokedAt: at });
+      return Promise.resolve(true);
+    },
+    revokeFamily: (familyId, at) => {
+      let revoked = 0;
+      for (const token of this.refreshTokens.values()) {
+        if (token.familyId === familyId && token.revokedAt === undefined) {
+          this.refreshTokens.set(token.id, { ...token, revokedAt: at });
+          revoked += 1;
+        }
+      }
+      return Promise.resolve(revoked);
+    },
   };
 }
 

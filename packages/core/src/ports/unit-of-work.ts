@@ -20,6 +20,7 @@
 import type { MemberRepository, OrganizationRepository } from './account-repositories.js';
 import type { DeliveryRepository } from './delivery-repository.js';
 import type { NotificationRepository } from './notification-repository.js';
+import type { RefreshTokenRepository } from './refresh-token-repository.js';
 
 /** The repositories available inside one transaction. All of them share it. */
 export interface TransactionalRepositories {
@@ -27,6 +28,7 @@ export interface TransactionalRepositories {
   readonly deliveries: DeliveryRepository;
   readonly organizations: OrganizationRepository;
   readonly members: MemberRepository;
+  readonly refreshTokens: RefreshTokenRepository;
 }
 
 export interface UnitOfWork {

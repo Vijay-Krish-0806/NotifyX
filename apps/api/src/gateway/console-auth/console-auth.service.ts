@@ -2,8 +2,8 @@
  * Console sign-up and password check. Lives in the gateway because hard rule 3 puts all
  * authentication there; it uses core's ports for everything else (storage, IDs, time, hashing).
  *
- * A successful login returns a short-lived access token (session/access-tokens.ts); step 2c adds
- * the refresh token.
+ * A successful login returns a short-lived access token (session/access-tokens.ts) and a
+ * long-lived refresh token (session/refresh-tokens.ts); refresh trades the second for new ones.
  */
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
@@ -21,6 +21,7 @@ import {
 } from '@notifyx/core';
 import { CLOCK, ID_GENERATOR, PASSWORD_HASHER, UNIT_OF_WORK } from '@notifyx/infrastructure';
 import { AccessTokens, type IssuedAccessToken } from '../session/access-tokens.js';
+import { type IssuedRefreshToken, RefreshTokens } from '../session/refresh-tokens.js';
 
 export interface RegisterInput {
   readonly organizationName: string;
@@ -37,9 +38,17 @@ export interface Registered {
 export type CredentialCheck =
   { readonly verified: true; readonly member: Member } | { readonly verified: false };
 
+/** What a successful login or refresh hands the client: one token of each kind. */
+export interface SessionTokens {
+  readonly accessToken: IssuedAccessToken;
+  readonly refreshToken: IssuedRefreshToken;
+}
+
 export type LoginOutcome =
-  | { readonly loggedIn: true; readonly accessToken: IssuedAccessToken }
-  | { readonly loggedIn: false };
+  ({ readonly loggedIn: true } & SessionTokens) | { readonly loggedIn: false };
+
+export type RefreshOutcome =
+  ({ readonly refreshed: true } & SessionTokens) | { readonly refreshed: false };
 
 @Injectable()
 export class ConsoleAuthService {
@@ -51,6 +60,7 @@ export class ConsoleAuthService {
     @Inject(ID_GENERATOR) private readonly ids: IdGenerator,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly accessTokens: AccessTokens,
+    private readonly refreshTokens: RefreshTokens,
   ) {}
 
   /**
@@ -79,16 +89,28 @@ export class ConsoleAuthService {
     return { organizationId, memberId };
   }
 
-  /** Checks the password and, only if it matches, issues an access token for that member. */
+  /** Checks the password and, only if it matches, starts a session: both tokens. */
   async logIn(email: string, password: string): Promise<LoginOutcome> {
     const result = await this.checkCredentials(email, password);
     if (!result.verified) return { loggedIn: false };
 
-    const accessToken = await this.accessTokens.issue({
-      memberId: result.member.id,
-      organizationId: result.member.organizationId,
-    });
-    return { loggedIn: true, accessToken };
+    const { id: memberId, organizationId } = result.member;
+    const refreshToken = await this.refreshTokens.startFamily(memberId);
+    const accessToken = await this.accessTokens.issue({ memberId, organizationId });
+    return { loggedIn: true, accessToken, refreshToken };
+  }
+
+  /**
+   * Trades a refresh token for a new pair. Reused, unknown and expired tokens all come back as
+   * `refreshed: false`: the caller must sign in again either way, and telling them apart would
+   * only help someone probing with stolen tokens.
+   */
+  async refresh(presentedRefreshToken: string): Promise<RefreshOutcome> {
+    const rotation = await this.refreshTokens.rotate(presentedRefreshToken);
+    if (rotation.kind !== 'rotated') return { refreshed: false };
+
+    const accessToken = await this.accessTokens.issue(rotation.subject);
+    return { refreshed: true, accessToken, refreshToken: rotation.refreshToken };
   }
 
   async checkCredentials(email: string, password: string): Promise<CredentialCheck> {

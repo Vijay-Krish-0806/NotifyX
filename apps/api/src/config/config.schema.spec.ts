@@ -27,7 +27,11 @@ describe('parseConfig', () => {
         kafka: { brokers: ['127.0.0.1:9094'] },
         dashboard: { origin: 'http://127.0.0.1:3001' },
         shutdown: { drainMs: 5000 },
-        auth: { jwtSecret: REQUIRED_ENV.JWT_SECRET, accessTokenTtlSeconds: 900 },
+        auth: {
+          jwtSecret: REQUIRED_ENV.JWT_SECRET,
+          accessTokenTtlSeconds: 900,
+          refreshTokenTtlDays: 30,
+        },
       },
     });
   });
@@ -123,6 +127,14 @@ describe('parseConfig', () => {
 
     expect(!result.success && result.issues).toEqual([
       expect.stringMatching(/^ACCESS_TOKEN_TTL_SECONDS: /),
+    ]);
+  });
+
+  it.each(['0', '91', '1.5'])('rejects REFRESH_TOKEN_TTL_DAYS=%j', (days) => {
+    const result = parseConfig({ ...REQUIRED_ENV, REFRESH_TOKEN_TTL_DAYS: days });
+
+    expect(!result.success && result.issues).toEqual([
+      expect.stringMatching(/^REFRESH_TOKEN_TTL_DAYS: /),
     ]);
   });
 

@@ -1,9 +1,11 @@
 import { normalizeEmail } from '@notifyx/core';
 import { Argon2idPasswordHasher, UuidV7IdGenerator } from '@notifyx/infrastructure';
+import type { PinoLogger } from 'nestjs-pino';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemoryUnitOfWork } from '../../../test/fakes/in-memory-unit-of-work.js';
 import { TEST_CONFIG } from '../../../test/test-app.js';
 import { AccessTokens } from '../session/access-tokens.js';
+import { RefreshTokens } from '../session/refresh-tokens.js';
 import { ConsoleAuthService } from './console-auth.service.js';
 
 const NOW = new Date('2026-12-03T10:00:00.000Z');
@@ -20,14 +22,11 @@ describe('ConsoleAuthService', () => {
     // Real argon2id at the smallest cost: real hashing behaviour, fast tests.
     hasher = new Argon2idPasswordHasher({ memoryKib: 8, passes: 1, parallelism: 1 });
     const clock = { now: () => NOW };
+    const ids = new UuidV7IdGenerator();
     accessTokens = new AccessTokens(TEST_CONFIG, clock);
-    service = new ConsoleAuthService(
-      unitOfWork,
-      hasher,
-      new UuidV7IdGenerator(),
-      clock,
-      accessTokens,
-    );
+    const logger = { warn: vi.fn() } as unknown as PinoLogger;
+    const refreshTokens = new RefreshTokens(TEST_CONFIG, unitOfWork, ids, clock, logger);
+    service = new ConsoleAuthService(unitOfWork, hasher, ids, clock, accessTokens, refreshTokens);
   });
 
   const register = (email = 'Asha@Acme.example') =>
@@ -101,5 +100,20 @@ describe('ConsoleAuthService', () => {
 
     expect(outcome).toEqual({ loggedIn: false });
     expect(issue).not.toHaveBeenCalled();
+  });
+
+  it('starts a refresh token family at login, and trades it for a new pair once', async () => {
+    const { memberId } = await register();
+    const login = await service.logIn('asha@acme.example', PASSWORD);
+    const refreshToken = login.loggedIn ? login.refreshToken.token : '';
+
+    const refreshed = await service.refresh(refreshToken);
+    const replayed = await service.refresh(refreshToken);
+
+    const accessToken = refreshed.refreshed ? refreshed.accessToken.token : '';
+    await expect(accessTokens.verify(accessToken)).resolves.toMatchObject({
+      actor: { kind: 'member', memberId },
+    });
+    expect(replayed).toEqual({ refreshed: false });
   });
 });

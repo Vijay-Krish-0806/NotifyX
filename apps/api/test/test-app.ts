@@ -41,7 +41,11 @@ export const TEST_CONFIG: AppConfig = {
   dashboard: { origin: 'http://127.0.0.1:3001' },
   shutdown: { drainMs: 0 },
   // A fixed test-only secret: tests can sign their own tokens with it (a forged or expired one).
-  auth: { jwtSecret: 'test-only-jwt-secret-at-least-32-bytes', accessTokenTtlSeconds: 900 },
+  auth: {
+    jwtSecret: 'test-only-jwt-secret-at-least-32-bytes',
+    accessTokenTtlSeconds: 900,
+    refreshTokenTtlDays: 30,
+  },
 };
 
 /** A stand-in for one client. Tests swap `ping` to make the dependency up, down or slow. */

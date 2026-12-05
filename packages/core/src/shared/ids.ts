@@ -24,6 +24,9 @@ export type DeliveryEventId = Id<'DeliveryEvent'>;
 export type TemplateVersionId = Id<'TemplateVersion'>;
 export type MemberId = Id<'Member'>;
 export type ApiKeyId = Id<'ApiKey'>;
+export type RefreshTokenId = Id<'RefreshToken'>;
+/** All refresh tokens descended from one login share a family (see account/refresh-token.ts). */
+export type RefreshTokenFamilyId = Id<'RefreshTokenFamily'>;
 
 export function toOrganizationId(value: string): OrganizationId {
   return value as OrganizationId;
@@ -55,4 +58,12 @@ export function toMemberId(value: string): MemberId {
 
 export function toApiKeyId(value: string): ApiKeyId {
   return value as ApiKeyId;
+}
+
+export function toRefreshTokenId(value: string): RefreshTokenId {
+  return value as RefreshTokenId;
+}
+
+export function toRefreshTokenFamilyId(value: string): RefreshTokenFamilyId {
+  return value as RefreshTokenFamilyId;
 }

@@ -9,6 +9,7 @@
 export { type Member, type Organization } from './account/account.js';
 export { EmailAlreadyRegisteredError } from './account/account-errors.js';
 export { type EmailAddress, normalizeEmail } from './account/email-address.js';
+export { type OwnedRefreshToken, type RefreshToken } from './account/refresh-token.js';
 export { Channel } from './delivery/channel.js';
 export {
   Delivery,
@@ -33,6 +34,7 @@ export { type DeliveryRepository } from './ports/delivery-repository.js';
 export { type IdGenerator } from './ports/id-generator.js';
 export { type NotificationRepository } from './ports/notification-repository.js';
 export { type PasswordHasher } from './ports/password-hasher.js';
+export { type RefreshTokenRepository } from './ports/refresh-token-repository.js';
 export { type TransactionalRepositories, type UnitOfWork } from './ports/unit-of-work.js';
 export {
   type ApiKeyId,
@@ -42,6 +44,8 @@ export {
   type MemberId,
   type NotificationId,
   type OrganizationId,
+  type RefreshTokenFamilyId,
+  type RefreshTokenId,
   type TemplateVersionId,
   toApiKeyId,
   toDeliveryEventId,
@@ -50,6 +54,8 @@ export {
   toMemberId,
   toNotificationId,
   toOrganizationId,
+  toRefreshTokenFamilyId,
+  toRefreshTokenId,
   toTemplateVersionId,
 } from './shared/ids.js';
 export { type JsonObject, type JsonValue } from './shared/json.js';

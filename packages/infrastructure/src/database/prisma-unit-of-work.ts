@@ -26,6 +26,7 @@ import {
 } from './prisma-account.repositories.js';
 import { PrismaDeliveryRepository } from './prisma-delivery.repository.js';
 import { PrismaNotificationRepository } from './prisma-notification.repository.js';
+import { PrismaRefreshTokenRepository } from './prisma-refresh-token.repository.js';
 
 export class PrismaUnitOfWork implements UnitOfWork {
   constructor(private readonly prisma: PrismaClient) {}
@@ -39,6 +40,7 @@ export class PrismaUnitOfWork implements UnitOfWork {
         deliveries: new PrismaDeliveryRepository(tx),
         organizations: new PrismaOrganizationRepository(tx),
         members: new PrismaMemberRepository(tx),
+        refreshTokens: new PrismaRefreshTokenRepository(tx),
       }),
     );
   }

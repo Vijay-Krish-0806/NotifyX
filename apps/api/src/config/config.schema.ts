@@ -37,6 +37,9 @@ const MIN_JWT_SECRET_BYTES = 32;
 const DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 900;
 const MIN_ACCESS_TOKEN_TTL_SECONDS = 60;
 const MAX_ACCESS_TOKEN_TTL_SECONDS = 3_600;
+// How long a member stays signed in without typing the password again, if they keep coming back.
+const DEFAULT_REFRESH_TOKEN_TTL_DAYS = 30;
+const MAX_REFRESH_TOKEN_TTL_DAYS = 90;
 
 /**
  * A browser origin: scheme://host[:port], nothing else. The browser's Origin header never has a
@@ -107,6 +110,15 @@ const environmentSchema = z.object({
     .min(MIN_ACCESS_TOKEN_TTL_SECONDS)
     .max(MAX_ACCESS_TOKEN_TTL_SECONDS)
     .default(DEFAULT_ACCESS_TOKEN_TTL_SECONDS),
+  // Refresh tokens CAN be revoked (they are checked against the database), so they may live
+  // long. Each refresh restarts the clock, so this is "days of inactivity before signing in
+  // again". The cap bounds how long a forgotten, unrevoked token on a lost laptop stays usable.
+  REFRESH_TOKEN_TTL_DAYS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_REFRESH_TOKEN_TTL_DAYS)
+    .default(DEFAULT_REFRESH_TOKEN_TTL_DAYS),
 
   // How long the API keeps answering after SIGTERM while readiness already reports
   // "shutting down". Load balancers poll readiness, so they need a few seconds to notice and
@@ -136,7 +148,11 @@ export interface AppConfig {
   readonly kafka: { readonly brokers: readonly string[] };
   readonly dashboard: { readonly origin: string };
   readonly shutdown: { readonly drainMs: number };
-  readonly auth: { readonly jwtSecret: string; readonly accessTokenTtlSeconds: number };
+  readonly auth: {
+    readonly jwtSecret: string;
+    readonly accessTokenTtlSeconds: number;
+    readonly refreshTokenTtlDays: number;
+  };
 }
 
 /**
@@ -188,6 +204,7 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ConfigParseResult {
       auth: Object.freeze({
         jwtSecret: values.JWT_SECRET,
         accessTokenTtlSeconds: values.ACCESS_TOKEN_TTL_SECONDS,
+        refreshTokenTtlDays: values.REFRESH_TOKEN_TTL_DAYS,
       }),
     }),
   };
