@@ -6,8 +6,8 @@
  * pattern: the guard holds two authenticators behind one interface and picks by route, and
  * each one can be built, replaced and tested on its own.
  *
- * The session token is bound to BearerSessionAuthenticator (session/). The API key token stays
- * bound to RejectAllAuthenticator, so /v1/* routes answer 401 until M3 step 3b.
+ * Bindings (gateway.module.ts): SESSION_AUTHENTICATOR -> BearerSessionAuthenticator (session/),
+ * API_KEY_AUTHENTICATOR -> ApiKeyAuthenticator (api-keys/).
  */
 import type { TenantContext } from '@notifyx/core';
 import type { Request } from 'express';
@@ -26,7 +26,6 @@ export interface Authenticator {
   /**
    * The `WWW-Authenticate` value for a 401 (RFC 9110 section 11.6.1 says a 401 MUST carry one):
    * it tells the client which scheme to retry with, e.g. 'Bearer realm="notifyx-console"'.
-   * Optional only because the placeholder has no scheme yet.
    */
   readonly challenge?: string;
 
@@ -41,10 +40,3 @@ export interface Authenticator {
 // so Nest needs an explicit key to find each implementation.
 export const SESSION_AUTHENTICATOR = Symbol('SESSION_AUTHENTICATOR');
 export const API_KEY_AUTHENTICATOR = Symbol('API_KEY_AUTHENTICATOR');
-
-/** Fails closed: until a real authenticator is wired in, nobody gets in. */
-export class RejectAllAuthenticator implements Authenticator {
-  authenticate(): Promise<AuthenticationResult> {
-    return Promise.resolve({ authenticated: false });
-  }
-}

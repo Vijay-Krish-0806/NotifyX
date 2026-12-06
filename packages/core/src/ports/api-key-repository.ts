@@ -1,7 +1,7 @@
 /**
  * Port: store, list and revoke an organization's API keys.
  *
- * Every method that reads or changes existing keys takes the organization as its FIRST
+ * Every method the CONSOLE uses to read or change keys takes the organization as its FIRST
  * argument and the adapter puts it in the WHERE clause. That is tenant isolation made
  * structural: there is no method that could return or revoke another tenant's key, so a
  * controller cannot forget the filter. (Adding a key needs no separate argument: the key
@@ -30,4 +30,18 @@ export interface ApiKeyRepository {
    * working, and audits need that moment, not the time of a repeated click.
    */
   revoke(organizationId: OrganizationId, id: ApiKeyId, at: Date): Promise<ApiKeyRevocation>;
+
+  /**
+   * The key with this prefix, revoked or not, or undefined. The one method NOT scoped by
+   * organization, like findByEmail and findByHash: it runs while authenticating a request,
+   * before any tenant is known. The key is what proves the tenant.
+   */
+  findByPrefix(keyPrefix: string): Promise<ApiKey | undefined>;
+
+  /**
+   * Sets last_used_at to `at`, unless it already holds a later time. Several API processes write
+   * independently and their writes can arrive out of order; the condition keeps the column from
+   * moving backwards.
+   */
+  recordLastUsed(id: ApiKeyId, at: Date): Promise<void>;
 }

@@ -117,6 +117,15 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       this.apiKeys.set(id, { ...key, revokedAt: at });
       return Promise.resolve('revoked');
     },
+    findByPrefix: (keyPrefix) =>
+      Promise.resolve([...this.apiKeys.values()].find((key) => key.keyPrefix === keyPrefix)),
+    recordLastUsed: (id, at) => {
+      const key = this.apiKeys.get(id);
+      if (key !== undefined && (key.lastUsedAt === undefined || key.lastUsedAt < at)) {
+        this.apiKeys.set(id, { ...key, lastUsedAt: at });
+      }
+      return Promise.resolve();
+    },
   };
 }
 

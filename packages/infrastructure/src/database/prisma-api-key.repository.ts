@@ -1,9 +1,10 @@
 /**
  * ApiKeyRepository (a core port) implemented with Prisma. Built only by PrismaUnitOfWork.
  *
- * Every query that reads or changes existing rows has `organizationId` in its WHERE clause.
- * That filter is the tenant boundary: without it, revoking by ID alone would let any member
- * revoke any tenant's key by guessing (or reading in a log) its ID.
+ * Every query the console uses has `organizationId` in its WHERE clause. That filter is the
+ * tenant boundary: without it, revoking by ID alone would let any member revoke any tenant's key
+ * by guessing (or reading in a log) its ID. The two gateway methods at the end run before a
+ * tenant is known: the key itself is what identifies it.
  */
 import {
   type ApiKey,
@@ -59,6 +60,21 @@ export class PrismaApiKeyRepository implements ApiKeyRepository {
     // this ID.
     const existing = await this.db.apiKey.count({ where: { id, organizationId } });
     return existing === 1 ? 'alreadyRevoked' : 'notFound';
+  }
+
+  async findByPrefix(keyPrefix: string): Promise<ApiKey | undefined> {
+    // The unique index on key_prefix makes this one index lookup, whatever the table's size.
+    const row = await this.db.apiKey.findUnique({ where: { keyPrefix } });
+    return row === null ? undefined : toApiKey(row);
+  }
+
+  async recordLastUsed(id: ApiKeyId, at: Date): Promise<void> {
+    // updateMany, not update: "0 rows" (a later time is already stored) is a normal outcome
+    // here, and update would throw for it.
+    await this.db.apiKey.updateMany({
+      where: { id, OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: at } }] },
+      data: { lastUsedAt: at },
+    });
   }
 }
 

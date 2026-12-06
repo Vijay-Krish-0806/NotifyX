@@ -13,15 +13,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import type { AuthenticationResult, Authenticator } from '../authenticator.js';
+import { readBearerToken } from '../bearer-token.js';
 import { AccessTokens } from './access-tokens.js';
-
-/**
- * RFC 6750 section 2.1: the scheme word "Bearer" (case-insensitive, like every HTTP auth scheme),
- * one space, then the token in the b64token alphabet. A JWT (base64url parts joined by dots) fits
- * it. Anything else, such as "Basic ...", a missing token or a second value, does not match and
- * is simply "not authenticated".
- */
-const BEARER_HEADER = /^Bearer (?<token>[A-Za-z0-9\-._~+/]+=*)$/i;
 
 @Injectable()
 export class BearerSessionAuthenticator implements Authenticator {
@@ -34,7 +27,7 @@ export class BearerSessionAuthenticator implements Authenticator {
   constructor(private readonly accessTokens: AccessTokens) {}
 
   async authenticate(request: Request): Promise<AuthenticationResult> {
-    const token = BEARER_HEADER.exec(request.headers.authorization ?? '')?.groups?.token;
+    const token = readBearerToken(request);
     if (token === undefined) return { authenticated: false };
 
     const tenant = await this.accessTokens.verify(token);

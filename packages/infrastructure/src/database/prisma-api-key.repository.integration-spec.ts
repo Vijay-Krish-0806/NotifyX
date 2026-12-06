@@ -101,4 +101,40 @@ describe('PrismaApiKeyRepository', () => {
 
     expect(outcome).toBe('notFound');
   });
+
+  describe('for the gateway', () => {
+    it('finds a key by prefix whatever its tenant, revoked keys included', async () => {
+      const { unitOfWork, globex } = await withTwoTenants();
+      const key = newKey(globex);
+      await unitOfWork.run(({ apiKeys }) => apiKeys.add(key));
+      await unitOfWork.run(({ apiKeys }) => apiKeys.revoke(globex, key.id, REVOKED));
+
+      const found = await unitOfWork.run(({ apiKeys }) => apiKeys.findByPrefix(key.keyPrefix));
+
+      expect(found).toEqual({ ...key, revokedAt: REVOKED });
+    });
+
+    it('finds nothing for an unknown prefix', async () => {
+      const { unitOfWork } = await withTwoTenants();
+
+      const found = await unitOfWork.run(({ apiKeys }) =>
+        apiKeys.findByPrefix('nx_live_000000000000'),
+      );
+
+      expect(found).toBeUndefined();
+    });
+
+    it('records the last use, and never moves it backwards', async () => {
+      const { unitOfWork, acme } = await withTwoTenants();
+      const key = newKey(acme);
+      await unitOfWork.run(({ apiKeys }) => apiKeys.add(key));
+
+      await unitOfWork.run(({ apiKeys }) => apiKeys.recordLastUsed(key.id, LATER));
+      // A slower process's write for an earlier request arrives afterwards.
+      await unitOfWork.run(({ apiKeys }) => apiKeys.recordLastUsed(key.id, REVOKED));
+
+      const stored = await unitOfWork.run(({ apiKeys }) => apiKeys.findByPrefix(key.keyPrefix));
+      expect(stored?.lastUsedAt).toEqual(LATER);
+    });
+  });
 });
