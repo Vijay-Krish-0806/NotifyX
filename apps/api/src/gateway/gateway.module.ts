@@ -5,6 +5,8 @@
  */
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ApiKeysController } from './api-keys/api-keys.controller.js';
+import { ApiKeysService } from './api-keys/api-keys.service.js';
 import { AuthGuard } from './auth.guard.js';
 import {
   API_KEY_AUTHENTICATOR,
@@ -18,9 +20,10 @@ import { BearerSessionAuthenticator } from './session/bearer-session.authenticat
 import { RefreshTokens } from './session/refresh-tokens.js';
 
 @Module({
-  controllers: [ConsoleAuthController],
+  controllers: [ConsoleAuthController, ApiKeysController],
   providers: [
     ConsoleAuthService,
+    ApiKeysService,
     // Deliberately not exported: only the gateway issues and checks tokens (hard rule 3).
     AccessTokens,
     RefreshTokens,
@@ -29,7 +32,7 @@ import { RefreshTokens } from './session/refresh-tokens.js';
     // forgotten line leaves a controller unprotected.
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: SESSION_AUTHENTICATOR, useClass: BearerSessionAuthenticator },
-    // Placeholder until M3 step 3: /v1/* routes answer 401.
+    // Placeholder until M3 step 3b: /v1/* routes answer 401.
     { provide: API_KEY_AUTHENTICATOR, useClass: RejectAllAuthenticator },
   ],
 })

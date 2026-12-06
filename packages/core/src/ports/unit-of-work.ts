@@ -18,6 +18,7 @@
  *   });
  */
 import type { MemberRepository, OrganizationRepository } from './account-repositories.js';
+import type { ApiKeyRepository } from './api-key-repository.js';
 import type { DeliveryRepository } from './delivery-repository.js';
 import type { NotificationRepository } from './notification-repository.js';
 import type { RefreshTokenRepository } from './refresh-token-repository.js';
@@ -29,6 +30,7 @@ export interface TransactionalRepositories {
   readonly organizations: OrganizationRepository;
   readonly members: MemberRepository;
   readonly refreshTokens: RefreshTokenRepository;
+  readonly apiKeys: ApiKeyRepository;
 }
 
 export interface UnitOfWork {

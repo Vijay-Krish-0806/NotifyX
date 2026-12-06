@@ -71,7 +71,7 @@ export interface TestAppOptions {
   readonly controllers?: Type[];
   /**
    * Stand-ins for the gateway's authenticators. Left out, the real ones run: Bearer access tokens
-   * for sessions, and (until M3 step 3) reject-all for API keys.
+   * for sessions, and (until M3 step 3b) reject-all for API keys.
    */
   readonly sessionAuthenticator?: Authenticator;
   readonly apiKeyAuthenticator?: Authenticator;

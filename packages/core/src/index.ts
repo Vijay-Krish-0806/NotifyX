@@ -10,6 +10,7 @@ export { type Member, type Organization } from './account/account.js';
 export { EmailAlreadyRegisteredError } from './account/account-errors.js';
 export { type EmailAddress, normalizeEmail } from './account/email-address.js';
 export { type OwnedRefreshToken, type RefreshToken } from './account/refresh-token.js';
+export { type ApiKey } from './api-key/api-key.js';
 export { Channel } from './delivery/channel.js';
 export {
   Delivery,
@@ -29,6 +30,7 @@ export {
   type MemberRepository,
   type OrganizationRepository,
 } from './ports/account-repositories.js';
+export { type ApiKeyRepository, type ApiKeyRevocation } from './ports/api-key-repository.js';
 export { type Clock } from './ports/clock.js';
 export { type DeliveryRepository } from './ports/delivery-repository.js';
 export { type IdGenerator } from './ports/id-generator.js';

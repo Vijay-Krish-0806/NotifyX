@@ -3,14 +3,17 @@
  * (`pnpm test` runs without Docker).
  *
  * It copies the rules the API relies on (a taken email throws EmailAlreadyRegisteredError; a
- * token is revoked only if still active), but NOT transactions or concurrency: a write before a
- * throw stays written, and nothing runs in parallel. Atomicity and the real constraint are
- * proven against Postgres in packages/infrastructure's integration tests.
+ * token is revoked only if still active; API keys are filtered by organization), but NOT
+ * transactions or concurrency: a write before a throw stays written, and nothing runs in
+ * parallel. Atomicity and the real constraints are proven against Postgres in
+ * packages/infrastructure's integration tests.
  *
- * Only the account repositories are implemented; the others reject so that a test that starts
+ * Only the account and API key repositories are implemented; the others reject so that a test that starts
  * using them fails loudly instead of silently storing nothing.
  */
 import {
+  type ApiKey,
+  type ApiKeyRepository,
   EmailAlreadyRegisteredError,
   type EmailAddress,
   type Member,
@@ -27,12 +30,14 @@ export class InMemoryUnitOfWork implements UnitOfWork {
   readonly organizations = new Map<string, Organization>();
   readonly membersByEmail = new Map<EmailAddress, Member>();
   readonly refreshTokens = new Map<string, RefreshToken>();
+  readonly apiKeys = new Map<string, ApiKey>();
 
   run<Result>(work: (repositories: TransactionalRepositories) => Promise<Result>): Promise<Result> {
     return work({
       organizations: this.organizationRepository,
       members: this.memberRepository,
       refreshTokens: this.refreshTokenRepository,
+      apiKeys: this.apiKeyRepository,
       notifications: {
         add: unsupported('notifications'),
         findById: unsupported('notifications'),
@@ -88,6 +93,29 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         }
       }
       return Promise.resolve(revoked);
+    },
+  };
+
+  private readonly apiKeyRepository: ApiKeyRepository = {
+    add: (key) => {
+      this.apiKeys.set(key.id, key);
+      return Promise.resolve();
+    },
+    listByOrganization: (organizationId) =>
+      Promise.resolve(
+        [...this.apiKeys.values()]
+          .filter((key) => key.organizationId === organizationId)
+          .sort(
+            (a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id),
+          ),
+      ),
+    revoke: (organizationId, id, at) => {
+      const key = this.apiKeys.get(id);
+      // The tenant filter, as in the real adapter: another organization's key is "not found".
+      if (key?.organizationId !== organizationId) return Promise.resolve('notFound');
+      if (key.revokedAt !== undefined) return Promise.resolve('alreadyRevoked');
+      this.apiKeys.set(id, { ...key, revokedAt: at });
+      return Promise.resolve('revoked');
     },
   };
 }

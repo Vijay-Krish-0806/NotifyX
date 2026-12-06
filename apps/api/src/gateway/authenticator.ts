@@ -7,7 +7,7 @@
  * each one can be built, replaced and tested on its own.
  *
  * The session token is bound to BearerSessionAuthenticator (session/). The API key token stays
- * bound to RejectAllAuthenticator, so /v1/* routes answer 401 until M3 step 3.
+ * bound to RejectAllAuthenticator, so /v1/* routes answer 401 until M3 step 3b.
  */
 import type { TenantContext } from '@notifyx/core';
 import type { Request } from 'express';
