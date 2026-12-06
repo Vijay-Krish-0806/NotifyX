@@ -3,7 +3,8 @@
  * authentication there; it uses core's ports for everything else (storage, IDs, time, hashing).
  *
  * A successful login returns a short-lived access token (session/access-tokens.ts) and a
- * long-lived refresh token (session/refresh-tokens.ts); refresh trades the second for new ones.
+ * long-lived refresh token (session/refresh-tokens.ts); refresh trades the second for new ones,
+ * and logout revokes it.
  */
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
@@ -111,6 +112,11 @@ export class ConsoleAuthService {
 
     const accessToken = await this.accessTokens.issue(rotation.subject);
     return { refreshed: true, accessToken, refreshToken: rotation.refreshToken };
+  }
+
+  /** Revokes the presented refresh token's family. Unknown tokens end nothing, silently. */
+  logOut(presentedRefreshToken: string): Promise<void> {
+    return this.refreshTokens.endFamily(presentedRefreshToken);
   }
 
   async checkCredentials(email: string, password: string): Promise<CredentialCheck> {

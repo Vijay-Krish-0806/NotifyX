@@ -1,10 +1,16 @@
 /**
- * Console sign-up, login and refresh: POST /console/auth/register, /login and /refresh.
+ * Console sign-up, login, refresh and logout: POST /console/auth/register, /login, /refresh and
+ * /logout.
  *
  * @Public(): nobody has a session before signing up or logging in, and refresh is how a client
  * whose access token expired gets a new one, so it cannot require that token. Refresh
  * authenticates by its own credential, the refresh cookie, still inside the gateway (hard
- * rule 3). The rest of /console/* is @SessionAuth().
+ * rule 3). Logout likewise needs only the cookie: it must work even after the access token
+ * expired. The rest of /console/* is @SessionAuth().
+ *
+ * @UseGuards(DashboardOriginGuard): every endpoint here exists for the dashboard only, and three
+ * of them read or set the refresh cookie, so all refuse requests from any other origin (CSRF,
+ * see the guard). It runs after the global AuthGuard, which lets @Public() routes through.
  *
  * The controller only translates HTTP to the service and back: validate the body, call, map
  * the domain outcome to a status code. No auth logic lives here.
@@ -20,6 +26,7 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import { EmailAlreadyRegisteredError } from '@notifyx/core';
 import type { Request, Response } from 'express';
@@ -27,6 +34,7 @@ import { APP_CONFIG } from '../../config/app-config.module.js';
 import type { AppConfig } from '../../config/config.schema.js';
 import { validateBody } from '../../http/validate-body.js';
 import { Public } from '../auth-strategy.js';
+import { DashboardOriginGuard } from '../session/dashboard-origin.guard.js';
 import {
   clearRefreshCookie,
   readRefreshCookie,
@@ -49,6 +57,7 @@ export interface LoginResponse {
 }
 
 @Public()
+@UseGuards(DashboardOriginGuard)
 @Controller('console/auth')
 export class ConsoleAuthController {
   constructor(
@@ -112,6 +121,22 @@ export class ConsoleAuthController {
       throw new UnauthorizedException();
     }
     return this.respondWith(outcome, response);
+  }
+
+  /**
+   * Ends this login: its whole token family is revoked and the cookie deleted. Always 204, with
+   * or without a valid cookie: the caller wants to be signed out, and after this they are.
+   * Answering differently for an unknown cookie would only tell a prober which tokens exist.
+   */
+  @Post('logout')
+  @HttpCode(204)
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    const presented = readRefreshCookie(request);
+    if (presented !== undefined) await this.auth.logOut(presented);
+    clearRefreshCookie(response, this.config);
   }
 
   private respondWith(tokens: SessionTokens, response: Response): LoginResponse {

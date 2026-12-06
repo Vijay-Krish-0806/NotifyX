@@ -249,6 +249,7 @@ _None yet (M7)._
 | POST   | `/console/auth/register` | api | public                  | Body `{ organizationName (1–100), email, password }`. Password 15–256 characters (code points), no composition rules (NIST SP 800-63B-4). Creates the organization and its first member in one transaction; email trimmed + lowercased, unique across tenants. 201 `{ organizationId, memberId }`; 409 if the email has an account (known enumeration trade-off until email verification); 400 `{ issues: [{ path, message }] }`, never echoing values |
 | POST   | `/console/auth/login`    | api | public                  | Body `{ email, password }`. 200 `{ accessToken, tokenType: "Bearer", expiresIn }` with `Cache-Control: no-store`, and sets the refresh cookie (below). 401 `Invalid email or password` for an unknown email and a wrong password alike; an unknown email is still checked against a dummy hash so both take the hash's time                                                                                                                            |
 | POST   | `/console/auth/refresh`  | api | public (refresh cookie) | No body; the `notifyx_refresh` cookie is the credential. 200 like login, with a new cookie; the old token is revoked (rotation). Reuse of a revoked token revokes its whole family and logs a warning. Any failure: 401 and the cookie is cleared                                                                                                                                                                                                      |
+| POST   | `/console/auth/logout`   | api | public (refresh cookie) | No body; reads the `notifyx_refresh` cookie. Revokes every token of that login (its family), not other logins of the member, and clears the cookie. Always 204, also with no cookie or an unknown one. Access tokens already issued stay valid until `exp`                                                                                                                                                                                             |
 | GET    | `/console/me`            | api | session                 | `Authorization: Bearer <access token>`. 200 `{ organizationId, memberId }`, read from the verified token (no database lookup). 401 with `WWW-Authenticate: Bearer realm="notifyx-console"`                                                                                                                                                                                                                                                             |
 
 Auth (gateway module, `apps/api/src/gateway/`): a global guard that **denies by default**. Every
@@ -273,8 +274,12 @@ Refresh tokens (`gateway/session/refresh-tokens.ts`, table `refresh_tokens`): 32
 `notifyx_refresh`: `HttpOnly`, `SameSite=Strict`, `Path=/console/auth`, `Secure` unless
 `NODE_ENV=development`, `Expires` = the row's `expires_at`. Rotate: read, check, revoke and
 insert in one transaction; a revoked token presented again, or losing the revoke race, revokes
-the family. Not yet: logout, Origin check, CORS credentials (M3 step 2c-2).
+the family. Logout revokes the presented token's family.
 
-CORS: only `DASHBOARD_ORIGIN` may read responses from a browser; `x-request-id` is exposed to it; preflights cached 600 s; credentials off until M3.
+CSRF (`gateway/session/dashboard-origin.guard.ts`): every `/console/auth/*` route requires the
+`Origin` header to equal `DASHBOARD_ORIGIN` exactly, else 403 (a missing or `null` Origin is
+refused too). Together with `SameSite=Strict` this covers refresh, logout and login CSRF.
+
+CORS: only `DASHBOARD_ORIGIN` may read responses from a browser; `x-request-id` is exposed to it; preflights cached 600 s; credentials allowed (`Access-Control-Allow-Credentials: true`) so the dashboard can send and receive the refresh cookie.
 
 Every API response carries `x-request-id`: the caller's value if it matches `^[A-Za-z0-9-]{1,128}$`, otherwise a new UUID.

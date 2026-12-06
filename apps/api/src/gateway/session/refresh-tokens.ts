@@ -1,5 +1,6 @@
 /**
- * Console refresh tokens: issue one at login, rotate it on every refresh, and detect reuse.
+ * Console refresh tokens: issue one at login, rotate it on every refresh, detect reuse, and
+ * end the family at logout.
  * (core's account/refresh-token.ts explains the idea; this file is the mechanics.)
  *
  * The token the client holds is 32 random bytes. The database holds only its SHA-256 hash.
@@ -113,6 +114,31 @@ export class RefreshTokens {
         refreshToken,
         subject: { memberId: token.memberId, organizationId },
       };
+    });
+  }
+
+  /**
+   * Logout: revokes every token of the presented token's family, so this login can never be
+   * refreshed again, whichever token of the family someone still holds (the browser's, or a
+   * copy a thief took). Other logins of the same member (another device) are left alone.
+   *
+   * It does not matter whether the presented token is still active: a revoked or expired token
+   * of the family still names the family to end. A token we never issued ends nothing.
+   * Access tokens already handed out keep working until they expire (at most
+   * ACCESS_TOKEN_TTL_SECONDS): they are checked by signature, not against this table.
+   */
+  async endFamily(presented: string): Promise<void> {
+    if (!TOKEN_FORMAT.test(presented)) return;
+    const now = this.clock.now();
+
+    await this.unitOfWork.run(async ({ refreshTokens }) => {
+      const found = await refreshTokens.findByHash(hashOf(presented));
+      if (found === undefined) return;
+      const { familyId, memberId } = found.token;
+      const revoked = await refreshTokens.revokeFamily(familyId, now);
+      // 'info', not 'warn': signing out is normal. The IDs let support answer "was I logged
+      // out, and when?". Never the token.
+      this.logger.info({ familyId, memberId, revokedTokens: revoked }, 'Session ended by logout');
     });
   }
 

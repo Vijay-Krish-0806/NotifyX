@@ -1,6 +1,9 @@
 /**
  * Console sign-up, login and the session it opens, over real HTTP, against the real AppModule
- * (real guard, real BearerSessionAuthenticator, real tokens) with in-memory storage.
+ * (real guards, real BearerSessionAuthenticator, real tokens) with in-memory storage.
+ *
+ * Every /console/auth call carries `Origin: <dashboard>`, as the browser would add it: without
+ * it, DashboardOriginGuard refuses the request (see the 'Origin check' tests).
  */
 import type { INestApplication } from '@nestjs/common';
 import { SignJWT } from 'jose';
@@ -16,6 +19,9 @@ const UUID = /^[0-9a-f-]{36}$/;
 const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
 const SESSION_CHALLENGE = 'Bearer realm="notifyx-console"';
 const REFRESH_COOKIE = 'notifyx_refresh';
+const DASHBOARD = TEST_CONFIG.dashboard.origin;
+// What the browser sends to delete a cookie: the same name with an expiry in the past.
+const CLEARED = /Expires=Thu, 01 Jan 1970/;
 
 /** The Set-Cookie line for the refresh cookie, if the response set one. */
 function refreshSetCookie(headers: Record<string, unknown>): string | undefined {
@@ -52,19 +58,22 @@ describe('console auth', () => {
     await app.close();
   });
 
-  const register = (body: object) =>
-    request(app.getHttpServer()).post('/console/auth/register').send(body);
-  const login = (body: object) =>
-    request(app.getHttpServer()).post('/console/auth/login').send(body);
-  const me = (authorization?: string) => {
-    const call = request(app.getHttpServer()).get('/console/me');
-    return authorization === undefined ? call : call.set('Authorization', authorization);
-  };
-  const refresh = (cookieValue?: string) => {
-    const call = request(app.getHttpServer()).post('/console/auth/refresh');
+  /** A POST to /console/auth/<path> as the dashboard page would send it. */
+  const authPost = (path: string, cookieValue?: string) => {
+    const call = request(app.getHttpServer())
+      .post(`/console/auth/${path}`)
+      .set('Origin', DASHBOARD);
     return cookieValue === undefined
       ? call
       : call.set('Cookie', `${REFRESH_COOKIE}=${cookieValue}`);
+  };
+  const register = (body: object) => authPost('register').send(body);
+  const login = (body: object) => authPost('login').send(body);
+  const refresh = (cookieValue?: string) => authPost('refresh', cookieValue);
+  const logout = (cookieValue?: string) => authPost('logout', cookieValue);
+  const me = (authorization?: string) => {
+    const call = request(app.getHttpServer()).get('/console/me');
+    return authorization === undefined ? call : call.set('Authorization', authorization);
   };
   const memberWithEmail = (email: string) =>
     [...unitOfWork.membersByEmail.values()].find((candidate) => candidate.email === email);
@@ -308,8 +317,7 @@ describe('console auth', () => {
       const afterTheft = await refresh(newestCookie);
 
       expect(replay.status).toBe(401);
-      // An already-expired cookie of the same name tells the browser to delete it.
-      expect(refreshSetCookie(replay.headers)).toMatch(/Expires=Thu, 01 Jan 1970/);
+      expect(refreshSetCookie(replay.headers)).toMatch(CLEARED);
       expect(afterTheft.status).toBe(401);
     });
 
@@ -323,6 +331,121 @@ describe('console auth', () => {
       const response = await refresh('A'.repeat(43));
 
       expect(response.status).toBe(401);
+    });
+  });
+
+  describe('POST /console/auth/logout', () => {
+    beforeAll(async () => {
+      await register({
+        organizationName: 'Hooli',
+        email: 'gavin@hooli.example',
+        password: PASSWORD,
+      });
+    });
+
+    const loginCookie = async () =>
+      refreshCookieValue(
+        (await login({ email: 'gavin@hooli.example', password: PASSWORD })).headers,
+      );
+
+    it('answers 204, clears the cookie, and the login can no longer refresh', async () => {
+      const cookie = await loginCookie();
+
+      const response = await logout(cookie);
+
+      expect(response.status).toBe(204);
+      expect(refreshSetCookie(response.headers)).toMatch(CLEARED);
+      expect((await refresh(cookie)).status).toBe(401);
+    });
+
+    it('also ends the tokens the login rotated into, not only the one presented', async () => {
+      const first = await loginCookie();
+      const newest = refreshCookieValue((await refresh(first)).headers);
+
+      // A browser that kept the old cookie (or a thief holding it) signs the login out.
+      await logout(first);
+
+      expect((await refresh(newest)).status).toBe(401);
+    });
+
+    it('leaves the same member signed in on another device', async () => {
+      const laptop = await loginCookie();
+      const phone = await loginCookie();
+
+      await logout(laptop);
+
+      expect((await refresh(phone)).status).toBe(200);
+    });
+
+    it.each([
+      ['no cookie', undefined],
+      ['a cookie that was never issued', 'A'.repeat(43)],
+      ['a malformed cookie', 'not-a-token'],
+    ])('answers 204 and clears the cookie with %s', async (_case, cookie) => {
+      const response = await logout(cookie);
+
+      expect(response.status).toBe(204);
+      expect(refreshSetCookie(response.headers)).toMatch(CLEARED);
+    });
+  });
+
+  describe('Origin check (CSRF)', () => {
+    let cookie: string;
+
+    beforeAll(async () => {
+      await register({
+        organizationName: 'Stark',
+        email: 'tony@stark.example',
+        password: PASSWORD,
+      });
+    });
+
+    beforeEach(async () => {
+      cookie = refreshCookieValue(
+        (await login({ email: 'tony@stark.example', password: PASSWORD })).headers,
+      );
+    });
+
+    /** The same POST, but as a page on `origin` (or a non-browser client, if undefined). */
+    const postFrom = (origin: string | undefined, path: string) => {
+      const call = request(app.getHttpServer())
+        .post(`/console/auth/${path}`)
+        .set('Cookie', `${REFRESH_COOKIE}=${cookie}`);
+      return origin === undefined ? call : call.set('Origin', origin);
+    };
+
+    it.each([
+      ['another site', 'https://evil.example'],
+      ['a look-alike host', `${DASHBOARD}.evil.example`],
+      ['the dashboard host on another port', 'http://127.0.0.1:3002'],
+      ['an opaque origin (sandboxed frame)', 'null'],
+      ['no Origin header', undefined],
+    ])('refuses a refresh from %s with 403, and the cookie still works', async (_case, origin) => {
+      const forged = await postFrom(origin, 'refresh');
+
+      expect(forged.status).toBe(403);
+      // The forged request changed nothing: no rotation happened, so the real one succeeds.
+      expect((await refresh(cookie)).status).toBe(200);
+    });
+
+    it('refuses a cross-site logout, so another site cannot sign the member out', async () => {
+      const forged = await postFrom('https://evil.example', 'logout');
+
+      expect(forged.status).toBe(403);
+      expect((await refresh(cookie)).status).toBe(200);
+    });
+
+    it('refuses a cross-site login form (login CSRF), setting no cookie', async () => {
+      // An HTML form posts urlencoded, not JSON; Express parses both, so the guard is what
+      // stops it.
+      const forged = await request(app.getHttpServer())
+        .post('/console/auth/login')
+        .set('Origin', 'https://evil.example')
+        .type('form')
+        .send({ email: 'tony@stark.example', password: PASSWORD });
+
+      expect(forged.status).toBe(403);
+      expect(refreshSetCookie(forged.headers)).toBeUndefined();
     });
   });
 });

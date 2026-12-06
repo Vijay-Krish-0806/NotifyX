@@ -32,14 +32,19 @@ const PREFLIGHT_CACHE_SECONDS = 600;
 export function buildCorsOptions(config: AppConfig): CorsOptions {
   return {
     // An exact allowlist, never '*'. '*' would let any website's scripts read our responses,
-    // and browsers refuse '*' together with cookies anyway, which M3's login will need.
+    // and browsers refuse '*' together with cookies, which the refresh cookie needs.
     // The value is compared character for character with the browser's Origin header.
     origin: [config.dashboard.origin],
     // By default the browser only lets the page read a few "safe" response headers. The
     // dashboard may show the request ID, so a user can quote it when reporting a problem.
     exposedHeaders: [REQUEST_ID_HEADER],
     maxAge: PREFLIGHT_CACHE_SECONDS,
-    // `credentials` stays off until M3 decides how the console authenticates (cookies would
-    // need it on). Turning it on now would grant a permission nothing uses yet.
+    // Access-Control-Allow-Credentials: true. The dashboard calls the auth endpoints with
+    // fetch(..., { credentials: 'include' }) so the browser sends and stores the refresh
+    // cookie. Without this header the browser still sends the request but hides the response
+    // from the page (and so the new access token), making refresh useless.
+    // Safe only together with the exact origin list above: credentials + '*' would let any
+    // site make cookie-carrying calls and read the answers, so browsers forbid that pair.
+    credentials: true,
   };
 }

@@ -28,6 +28,7 @@ describe('RefreshTokens', () => {
   let now: Date;
   let unitOfWork: InMemoryUnitOfWork;
   let warn: ReturnType<typeof vi.fn>;
+  let info: ReturnType<typeof vi.fn>;
   let tokens: RefreshTokens;
 
   beforeEach(() => {
@@ -35,13 +36,14 @@ describe('RefreshTokens', () => {
     unitOfWork = new InMemoryUnitOfWork();
     unitOfWork.membersByEmail.set(member.email, member);
     warn = vi.fn();
+    info = vi.fn();
     tokens = new RefreshTokens(
       TEST_CONFIG,
       unitOfWork,
       new UuidV7IdGenerator(),
       { now: () => now },
-      // Only warn() is used; a cast keeps the fake to what the code really calls.
-      { warn } as unknown as PinoLogger,
+      // Only warn() and info() are used; a cast keeps the fake to what the code really calls.
+      { warn, info } as unknown as PinoLogger,
     );
   });
 
@@ -148,4 +150,53 @@ describe('RefreshTokens', () => {
       expect(run).not.toHaveBeenCalled();
     },
   );
+
+  describe('endFamily (logout)', () => {
+    it('revokes every token of the login, so none of them can refresh', async () => {
+      const first = await tokens.startFamily(member.id);
+      const second = await tokens.rotate(first.token);
+      const newest = second.kind === 'rotated' ? second.refreshToken.token : '';
+
+      await tokens.endFamily(newest);
+
+      expect(stored().every((token) => token.revokedAt !== undefined)).toBe(true);
+      expect(await tokens.rotate(newest)).not.toMatchObject({ kind: 'rotated' });
+    });
+
+    it('leaves the member’s other logins alone', async () => {
+      const laptop = await tokens.startFamily(member.id);
+      const phone = await tokens.startFamily(member.id);
+
+      await tokens.endFamily(laptop.token);
+
+      expect((await tokens.rotate(phone.token)).kind).toBe('rotated');
+    });
+
+    it('is a normal event: logged as info with IDs, never the token, and no theft warning', async () => {
+      const issued = await tokens.startFamily(member.id);
+
+      await tokens.endFamily(issued.token);
+
+      expect(info).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(info.mock.calls)).not.toContain(issued.token);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('ends nothing for a well-formed token nobody issued', async () => {
+      const issued = await tokens.startFamily(member.id);
+
+      await tokens.endFamily('A'.repeat(43));
+
+      expect(stored()[0]?.revokedAt).toBeUndefined();
+      expect((await tokens.rotate(issued.token)).kind).toBe('rotated');
+    });
+
+    it('refuses a malformed token without opening a transaction', async () => {
+      const run = vi.spyOn(unitOfWork, 'run');
+
+      await tokens.endFamily('not-a-token');
+
+      expect(run).not.toHaveBeenCalled();
+    });
+  });
 });

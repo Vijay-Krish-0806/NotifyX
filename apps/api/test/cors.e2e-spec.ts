@@ -64,9 +64,14 @@ describe('CORS', () => {
     expect(response.headers['access-control-max-age']).toBe('600');
   });
 
-  it('does not allow credentials yet (M3 decides)', async () => {
-    const response = await request(server()).get('/health/live').set('Origin', DASHBOARD);
+  it('lets the dashboard send and receive the refresh cookie (credentials)', async () => {
+    const response = await request(server())
+      .options('/console/auth/refresh')
+      .set('Origin', DASHBOARD)
+      .set('Access-Control-Request-Method', 'POST');
 
-    expect(response.headers['access-control-allow-credentials']).toBeUndefined();
+    expect(response.headers['access-control-allow-credentials']).toBe('true');
+    // Credentials are only ever paired with the exact origin, never '*'.
+    expect(response.headers['access-control-allow-origin']).toBe(DASHBOARD);
   });
 });
