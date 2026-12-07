@@ -129,7 +129,7 @@ describe('gateway auth guard', () => {
       .set(CREDENTIAL_HEADER, 'valid-session');
 
     expect(response.status).toBe(500);
-    expect(response.body).toEqual({ statusCode: 500, message: 'Internal server error' });
+    expect(response.body).toMatchObject({ status: 500, code: 'internal_error' });
     expect(session.authenticate).not.toHaveBeenCalled();
     expect(apiKey.authenticate).not.toHaveBeenCalled();
   });

@@ -83,7 +83,10 @@ describe('/console/api-keys', () => {
       const response = await create(acme, { name: '   ' });
 
       expect(response.status).toBe(400);
-      expect((response.body as { issues: { path: string }[] }).issues[0]?.path).toBe('name');
+      expect(response.body).toMatchObject({
+        code: 'request.invalid_body',
+        errors: [{ pointer: '#/name' }],
+      });
     });
 
     it('requires a signed-in member', async () => {

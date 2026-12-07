@@ -156,3 +156,15 @@ async function startApp(
   await app.init();
   return app;
 }
+
+/**
+ * An error body minus its requestId. Tests that prove two failures are indistinguishable (wrong
+ * password vs unknown email) compare these: the request ID differs on every request by design,
+ * and everything else must be identical.
+ */
+export function withoutRequestId(body: unknown): unknown {
+  if (typeof body !== 'object' || body === null) return body;
+  const copy: Record<string, unknown> = { ...body };
+  delete copy.requestId;
+  return copy;
+}

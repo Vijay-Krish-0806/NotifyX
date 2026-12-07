@@ -8,23 +8,16 @@
  * header, which the browser never attaches on its own, so another site cannot forge a request
  * that carries it. CSRF needs an automatically attached credential such as a cookie.
  */
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Header,
-  HttpCode,
-  NotFoundException,
-  Param,
-  Post,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post } from '@nestjs/common';
 import type { ApiKey, TenantContext } from '@notifyx/core';
+import { HttpProblem } from '../../http/problem.js';
 import { validateBody } from '../../http/validate-body.js';
 import { SessionAuth } from '../auth-strategy.js';
 import { Tenant } from '../tenant.decorator.js';
 import { ApiKeysService } from './api-keys.service.js';
 import { apiKeyIdSchema, createApiKeyBodySchema } from './api-keys.schemas.js';
+
+const NOT_FOUND = 404;
 
 /** A key as the dashboard sees it: never the hash, never the key. */
 export interface ApiKeyView {
@@ -78,7 +71,9 @@ export class ApiKeysController {
     const outcome = apiKeyIdSchema.safeParse(id).success
       ? await this.apiKeys.revoke(tenant, id)
       : 'notFound';
-    if (outcome === 'notFound') throw new NotFoundException('API key not found');
+    if (outcome === 'notFound') {
+      throw new HttpProblem(NOT_FOUND, 'api_key.not_found', 'API key not found');
+    }
   }
 }
 

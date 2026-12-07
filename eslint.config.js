@@ -15,6 +15,32 @@ const CORE_DEPENDENCY_MESSAGE =
 // packages (@notifyx/*) and Node built-ins (node:crypto) alike.
 const CORE_ONLY_RELATIVE = { regex: String.raw`^(?!\.{1,2}/)`, message: CORE_DEPENDENCY_MESSAGE };
 
+// HttpException and every subclass @nestjs/common exports (checked against @nestjs/common 12.6.3).
+const NEST_HTTP_EXCEPTIONS = [
+  'HttpException',
+  'BadRequestException',
+  'UnauthorizedException',
+  'ForbiddenException',
+  'NotFoundException',
+  'MethodNotAllowedException',
+  'NotAcceptableException',
+  'RequestTimeoutException',
+  'ConflictException',
+  'GoneException',
+  'PreconditionFailedException',
+  'PayloadTooLargeException',
+  'UnsupportedMediaTypeException',
+  'ImATeapotException',
+  'MisdirectedException',
+  'UnprocessableEntityException',
+  'InternalServerErrorException',
+  'NotImplementedException',
+  'BadGatewayException',
+  'ServiceUnavailableException',
+  'GatewayTimeoutException',
+  'HttpVersionNotSupportedException',
+];
+
 export default defineConfig(
   globalIgnores([
     '**/dist/',
@@ -77,6 +103,30 @@ export default defineConfig(
       '@typescript-eslint/no-restricted-imports': [
         'error',
         { patterns: [{ ...CORE_ONLY_RELATIVE, regex: String.raw`^(?!\.{1,2}/|vitest$)` }] },
+      ],
+    },
+  },
+
+  // The API's error contract (apps/api/src/http/problem.ts): every error response carries a
+  // stable `code`. Nest's built-in exceptions carry only a status and English text, so a route
+  // that threw one would send an error clients cannot branch on. Throw HttpProblem instead. The
+  // two files that only CATCH these classes (the global filter, the readiness filter) disable
+  // the rule on their import line, with the reason.
+  {
+    files: ['apps/api/src/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@nestjs/common',
+              importNames: NEST_HTTP_EXCEPTIONS,
+              message:
+                'Throw HttpProblem (apps/api/src/http/problem.ts) so the error has a stable code.',
+            },
+          ],
+        },
       ],
     },
   },

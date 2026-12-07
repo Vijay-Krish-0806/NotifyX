@@ -10,11 +10,12 @@
  * deadlock, a wedged event loop). A restart does not fix "the database is down": a fresh
  * process finds the database just as down. So dependencies are checked in readiness only.
  */
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, UseFilters } from '@nestjs/common';
 import { HealthCheck, type HealthCheckResult, HealthCheckService } from '@nestjs/terminus';
 import { KafkaAdminClient, PostgresClient, RedisClient } from '@notifyx/infrastructure';
 import { Public } from '../gateway/auth-strategy.js';
 import { DependencyChecks } from './dependency-checks.js';
+import { HealthCheckFailureFilter } from './health-check-failure.filter.js';
 
 // Shared with the logger config, which skips request logs for probe paths.
 export const LIVENESS_PATH = '/health/live';
@@ -70,6 +71,8 @@ export class HealthController {
    */
   @Get('ready')
   @HealthCheck()
+  // A 503 keeps Terminus's body instead of becoming problem+json: see the filter's file.
+  @UseFilters(HealthCheckFailureFilter)
   ready(): Promise<HealthCheckResult> {
     return this.health.check([
       this.dependencies.check('postgres', () => this.postgres.ping()),

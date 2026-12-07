@@ -88,7 +88,13 @@ describe('LoginForm', () => {
   });
 
   it('says only "invalid email or password" for a 401', async () => {
-    stubApi({ '/console/auth/login': json(401, { message: 'Invalid email or password' }) });
+    stubApi({
+      '/console/auth/login': json(401, {
+        title: 'Unauthorized',
+        detail: 'Invalid email or password',
+        code: 'auth.invalid_credentials',
+      }),
+    });
     renderWithQuery(<LoginForm next="/status" />);
 
     fill('Email', 'wile@acme.example');
@@ -150,7 +156,13 @@ describe('SignUpForm', () => {
   });
 
   it('puts "already registered" next to the email for a 409', async () => {
-    stubApi({ '/console/auth/register': json(409, { message: 'taken' }) });
+    stubApi({
+      '/console/auth/register': json(409, {
+        title: 'Conflict',
+        detail: 'taken',
+        code: 'account.email_already_registered',
+      }),
+    });
     renderWithQuery(<SignUpForm />);
 
     fillAll();
@@ -165,8 +177,10 @@ describe('SignUpForm', () => {
   it('shows the API’s field messages next to their fields', async () => {
     stubApi({
       '/console/auth/register': json(400, {
-        message: 'Invalid request body',
-        issues: [{ path: 'organizationName', message: 'Too long' }],
+        title: 'Bad Request',
+        detail: 'The request body is invalid',
+        code: 'request.invalid_body',
+        errors: [{ pointer: '#/organizationName', detail: 'Too long' }],
       }),
     });
     renderWithQuery(<SignUpForm />);

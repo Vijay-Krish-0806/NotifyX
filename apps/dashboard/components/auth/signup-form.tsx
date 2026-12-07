@@ -54,7 +54,9 @@ export function SignUpForm(): ReactNode {
       await signedIn('/');
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 409) {
+      // Branch on the API's stable code, not on 409: another conflict added later must not be
+      // shown as "email taken".
+      if (error instanceof ApiError && error.code === 'account.email_already_registered') {
         setErrors({ email: 'An account with this email already exists. Sign in instead.' });
       } else {
         setErrors(fieldErrorsFromApi(error, FIELDS));

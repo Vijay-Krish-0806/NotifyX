@@ -56,7 +56,7 @@ describe('fetchReadiness', () => {
   });
 
   it('rejects any other status code', async () => {
-    stubFetch(500, { message: 'Internal server error' });
+    stubFetch(500, { detail: 'Internal server error', code: 'internal_error' });
 
     await expect(fetchReadiness()).rejects.toBeInstanceOf(UnexpectedResponseError);
   });

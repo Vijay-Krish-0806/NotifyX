@@ -16,13 +16,7 @@
  *   not authenticated     -> 401, with the strategy's WWW-Authenticate challenge.
  *   authenticator throws  -> the error propagates and Nest answers 500: fail closed.
  */
-import {
-  type CanActivate,
-  type ExecutionContext,
-  Inject,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { type AuthStrategy, RequireAuth } from './auth-strategy.js';
@@ -31,7 +25,10 @@ import {
   type Authenticator,
   SESSION_AUTHENTICATOR,
 } from './authenticator.js';
+import { HttpProblem } from '../http/problem.js';
 import { attachTenant } from './request-tenant.js';
+
+const UNAUTHORIZED = 401;
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -70,7 +67,11 @@ export class AuthGuard implements CanActivate {
       }
       // The message is deliberately the same for "no credential", "wrong credential" and
       // "revoked credential": telling them apart helps an attacker probing keys, not a user.
-      throw new UnauthorizedException();
+      throw new HttpProblem(
+        UNAUTHORIZED,
+        'auth.unauthenticated',
+        'A valid credential is required for this endpoint',
+      );
     }
 
     attachTenant(request, result.tenant);

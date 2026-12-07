@@ -1,4 +1,5 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
 import { InfrastructureModule } from '@notifyx/infrastructure';
 import { LoggerModule } from 'nestjs-pino';
 import { AccountModule } from './account/account.module.js';
@@ -6,6 +7,7 @@ import { APP_CONFIG, AppConfigModule } from './config/app-config.module.js';
 import type { AppConfig } from './config/config.schema.js';
 import { GatewayModule } from './gateway/gateway.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ProblemDetailsFilter } from './http/problem-details.filter.js';
 import { buildLoggerParams } from './logging/logger-params.js';
 
 // Shows up in broker logs and metrics, so you can tell the API's connections from the worker's.
@@ -52,6 +54,12 @@ export class AppModule {
         HealthModule,
         // Feature modules: they get a verified tenant through @Tenant(), never a credential.
         AccountModule,
+      ],
+      providers: [
+        // APP_FILTER (rather than app.useGlobalFilters in main.ts) so Nest creates the filter
+        // with dependency injection (it needs the logger), and so tests, which build the app
+        // from this module and never run main.ts, get the same error format as production.
+        { provide: APP_FILTER, useClass: ProblemDetailsFilter },
       ],
     };
   }

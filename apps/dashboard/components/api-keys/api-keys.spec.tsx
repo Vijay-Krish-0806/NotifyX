@@ -51,7 +51,8 @@ function fakeApi(initial: ApiKey[], options: { failRevoke?: boolean } = {}) {
         return Promise.resolve(json(201, { ...created, key: NEW_KEY }));
       }
       if (method === 'DELETE' && path.startsWith('/console/api-keys/')) {
-        if (options.failRevoke === true) return Promise.resolve(json(500, { message: 'Boom' }));
+        if (options.failRevoke === true)
+          return Promise.resolve(json(500, { detail: 'Boom', code: 'internal_error' }));
         const target = keys.find((key) => key.id === path.split('/').pop());
         if (target === undefined) return Promise.resolve(json(404));
         keys[keys.indexOf(target)] = { ...target, revokedAt: '2026-12-07T11:00:00.000Z' };

@@ -2,9 +2,12 @@
  * Reads about the caller's own account. Every read takes the TenantContext the gateway
  * verified and uses ITS IDs: the member and organization asked for are always the caller's own.
  */
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { TenantContext, UnitOfWork } from '@notifyx/core';
 import { UNIT_OF_WORK } from '@notifyx/infrastructure';
+import { HttpProblem } from '../http/problem.js';
+
+const NOT_FOUND = 404;
 
 export interface MemberProfile {
   readonly email: string;
@@ -31,7 +34,7 @@ export class AccountService {
     // A valid token for a member who no longer exists. Members cannot be removed yet, so this
     // is not expected; if it happens, say "not found" rather than invent a profile.
     if (member === undefined || organization === undefined) {
-      throw new NotFoundException('Member not found');
+      throw new HttpProblem(NOT_FOUND, 'member.not_found', 'Member not found');
     }
     return { email: member.email, organizationName: organization.name };
   }

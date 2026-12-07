@@ -10,7 +10,7 @@ import { SignJWT } from 'jose';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestApp, TEST_CONFIG } from './test-app.js';
+import { createTestApp, TEST_CONFIG, withoutRequestId } from './test-app.js';
 import type { InMemoryUnitOfWork } from './fakes/in-memory-unit-of-work.js';
 
 const PASSWORD = 'correct horse battery staple';
@@ -102,6 +102,8 @@ describe('console auth', () => {
       });
 
       expect(response.status).toBe(409);
+      // The domain error's own code reaches the caller: core named it, the edge only added 409.
+      expect(response.body).toMatchObject({ code: 'account.email_already_registered' });
     });
 
     it('rejects a password shorter than 15 characters, naming the field', async () => {
@@ -112,9 +114,10 @@ describe('console auth', () => {
       });
 
       expect(response.status).toBe(400);
-      expect((response.body as { issues: unknown }).issues).toEqual([
-        { path: 'password', message: 'Must be at least 15 characters' },
-      ]);
+      expect(response.body).toMatchObject({
+        code: 'request.invalid_body',
+        errors: [{ pointer: '#/password', detail: 'Must be at least 15 characters' }],
+      });
     });
 
     it('never echoes the submitted password in an error', async () => {
@@ -206,7 +209,8 @@ describe('console auth', () => {
 
       expect(wrongPassword.status).toBe(401);
       expect(unknownEmail.status).toBe(401);
-      expect(wrongPassword.body).toEqual(unknownEmail.body);
+      expect(wrongPassword.body).toMatchObject({ code: 'auth.invalid_credentials' });
+      expect(withoutRequestId(wrongPassword.body)).toEqual(withoutRequestId(unknownEmail.body));
     });
 
     it('rejects a body without a password as invalid, not as a failed login', async () => {
@@ -269,7 +273,7 @@ describe('console auth', () => {
       const without = await me();
 
       expect(withForged.status).toBe(401);
-      expect(withForged.body).toEqual(without.body);
+      expect(withoutRequestId(withForged.body)).toEqual(withoutRequestId(without.body));
     });
 
     it.each([

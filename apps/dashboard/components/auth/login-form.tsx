@@ -69,7 +69,7 @@ export function LoginForm({ next }: { readonly next: string }): ReactNode {
       />
       {login.isError ? (
         <p role="alert" className="text-destructive text-sm">
-          {login.error instanceof ApiError && login.error.status === 401
+          {login.error instanceof ApiError && login.error.code === 'auth.invalid_credentials'
             ? 'Invalid email or password.'
             : describeFailure(login.error)}
         </p>

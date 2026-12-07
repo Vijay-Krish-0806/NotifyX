@@ -23,16 +23,13 @@
  *
  * 403, not 401: the caller may be fully entitled; it is the request's context that is refused.
  */
-import {
-  type CanActivate,
-  type ExecutionContext,
-  ForbiddenException,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
+import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { APP_CONFIG } from '../../config/app-config.module.js';
 import type { AppConfig } from '../../config/config.schema.js';
+import { HttpProblem } from '../../http/problem.js';
+
+const FORBIDDEN = 403;
 
 @Injectable()
 export class DashboardOriginGuard implements CanActivate {
@@ -43,7 +40,11 @@ export class DashboardOriginGuard implements CanActivate {
     // Exact string comparison, like CORS: "http://127.0.0.1:3001.evil.example" and
     // "null" (sent by sandboxed frames and some redirects) are simply not equal.
     if (origin !== this.config.dashboard.origin) {
-      throw new ForbiddenException('This endpoint accepts requests from the dashboard only');
+      throw new HttpProblem(
+        FORBIDDEN,
+        'auth.origin_not_allowed',
+        'This endpoint accepts requests from the dashboard only',
+      );
     }
     return true;
   }

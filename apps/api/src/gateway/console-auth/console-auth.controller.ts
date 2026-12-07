@@ -12,12 +12,13 @@
  * of them read or set the refresh cookie, so all refuse requests from any other origin (CSRF,
  * see the guard). It runs after the global AuthGuard, which lets @Public() routes through.
  *
- * The controller only translates HTTP to the service and back: validate the body, call, map
- * the domain outcome to a status code. No auth logic lives here.
+ * The controller only translates HTTP to the service and back: validate the body, call, turn
+ * the outcome into a response. No auth logic lives here. A domain error such as
+ * EmailAlreadyRegisteredError is not caught here: the global ProblemDetailsFilter maps it to its
+ * status (409, see http/domain-error-statuses.ts), the same way for every route.
  */
 import {
   Body,
-  ConflictException,
   Controller,
   Header,
   HttpCode,
@@ -25,13 +26,12 @@ import {
   Post,
   Req,
   Res,
-  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { EmailAlreadyRegisteredError } from '@notifyx/core';
 import type { Request, Response } from 'express';
 import { APP_CONFIG } from '../../config/app-config.module.js';
 import type { AppConfig } from '../../config/config.schema.js';
+import { HttpProblem } from '../../http/problem.js';
 import { validateBody } from '../../http/validate-body.js';
 import { Public } from '../auth-strategy.js';
 import { DashboardOriginGuard } from '../session/dashboard-origin.guard.js';
@@ -42,6 +42,8 @@ import {
 } from '../session/refresh-cookie.js';
 import { ConsoleAuthService, type Registered, type SessionTokens } from './console-auth.service.js';
 import { loginBodySchema, registerBodySchema } from './console-auth.schemas.js';
+
+const UNAUTHORIZED = 401;
 
 /**
  * The field names follow OAuth 2.0's token response (RFC 6749 section 5.1) in camelCase, so the
@@ -67,20 +69,11 @@ export class ConsoleAuthController {
 
   @Post('register')
   @HttpCode(201)
-  async register(@Body() body: unknown): Promise<Registered> {
+  register(@Body() body: unknown): Promise<Registered> {
     const input = validateBody(registerBodySchema, body);
-    try {
-      return await this.auth.register(input);
-    } catch (error) {
-      if (error instanceof EmailAlreadyRegisteredError) {
-        // Trade-off, on purpose: this tells the caller the email has an account, which an
-        // attacker can use to list accounts. The alternative (always "check your inbox", then
-        // email the owner) needs an email-verification flow we do not have yet. Rate limiting
-        // in M7 makes listing slow; revisit if sign-up gets email verification.
-        throw new ConflictException('An account with this email already exists');
-      }
-      throw error;
-    }
+    // A taken email throws EmailAlreadyRegisteredError, which becomes a 409 problem in the
+    // global filter. The enumeration trade-off is explained next to that mapping.
+    return this.auth.register(input);
   }
 
   @Post('login')
@@ -97,7 +90,7 @@ export class ConsoleAuthController {
     const outcome = await this.auth.logIn(email, password);
     if (!outcome.loggedIn) {
       // One message for "no such email" and "wrong password", so it reveals neither.
-      throw new UnauthorizedException('Invalid email or password');
+      throw new HttpProblem(UNAUTHORIZED, 'auth.invalid_credentials', 'Invalid email or password');
     }
     return this.respondWith(outcome, response);
   }
@@ -118,7 +111,11 @@ export class ConsoleAuthController {
     if (outcome?.refreshed !== true) {
       // Delete the dead cookie, so the browser stops sending a token that can never work.
       clearRefreshCookie(response, this.config);
-      throw new UnauthorizedException();
+      throw new HttpProblem(
+        UNAUTHORIZED,
+        'auth.refresh_rejected',
+        'The session has ended. Sign in again.',
+      );
     }
     return this.respondWith(outcome, response);
   }
