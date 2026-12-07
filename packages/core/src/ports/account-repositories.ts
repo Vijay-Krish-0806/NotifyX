@@ -3,9 +3,16 @@
  */
 import type { Member, Organization } from '../account/account.js';
 import type { EmailAddress } from '../account/email-address.js';
+import type { MemberId, OrganizationId } from '../shared/ids.js';
 
 export interface OrganizationRepository {
   add(organization: Organization): Promise<void>;
+
+  /**
+   * The organization, or undefined. Callers pass the organizationId of the authenticated
+   * TenantContext, so this only ever reads the caller's own organization.
+   */
+  findById(id: OrganizationId): Promise<Organization | undefined>;
 }
 
 export interface MemberRepository {
@@ -20,4 +27,11 @@ export interface MemberRepository {
    * after sign-in takes the organization from the authenticated TenantContext.
    */
   findByEmail(email: EmailAddress): Promise<Member | undefined>;
+
+  /**
+   * The member with this ID, but only if they belong to this organization; otherwise
+   * undefined. Both values come from the TenantContext; requiring the organization too means a
+   * mixed-up ID can never return another tenant's member.
+   */
+  findInOrganization(organizationId: OrganizationId, id: MemberId): Promise<Member | undefined>;
 }

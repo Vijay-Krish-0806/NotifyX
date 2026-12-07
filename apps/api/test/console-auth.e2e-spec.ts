@@ -237,6 +237,8 @@ describe('console auth', () => {
       expect(response.body).toEqual({
         organizationId: member?.organizationId,
         memberId: member?.id,
+        email: 'peter@initech.example',
+        organizationName: 'Initech',
       });
     });
 

@@ -9,9 +9,11 @@ import {
   EmailAlreadyRegisteredError,
   type EmailAddress,
   type Member,
+  type MemberId,
   type MemberRepository,
   normalizeEmail,
   type Organization,
+  type OrganizationId,
   type OrganizationRepository,
   toMemberId,
   toOrganizationId,
@@ -29,6 +31,13 @@ export class PrismaOrganizationRepository implements OrganizationRepository {
     await this.db.organization.create({
       data: { id: organization.id, name: organization.name, createdAt: organization.createdAt },
     });
+  }
+
+  async findById(id: OrganizationId): Promise<Organization | undefined> {
+    const row = await this.db.organization.findUnique({ where: { id } });
+    return row === null
+      ? undefined
+      : { id: toOrganizationId(row.id), name: row.name, createdAt: row.createdAt };
   }
 }
 
@@ -58,6 +67,16 @@ export class PrismaMemberRepository implements MemberRepository {
 
   async findByEmail(email: EmailAddress): Promise<Member | undefined> {
     const row = await this.db.member.findUnique({ where: { email } });
+    return row === null ? undefined : toMember(row);
+  }
+
+  async findInOrganization(
+    organizationId: OrganizationId,
+    id: MemberId,
+  ): Promise<Member | undefined> {
+    // findFirst, not findUnique: the WHERE has the primary key AND the tenant, and the tenant
+    // filter is the point.
+    const row = await this.db.member.findFirst({ where: { id, organizationId } });
     return row === null ? undefined : toMember(row);
   }
 }

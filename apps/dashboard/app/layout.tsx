@@ -1,11 +1,12 @@
 /**
  * The root layout: wraps every page. In the App Router, a layout stays mounted while you move
- * between the pages under it, so the sidebar and the query cache survive navigation.
+ * between the pages under it, so the query cache (and with it the session) survives
+ * navigation. The sidebar lives one level down, in app/(console)/layout.tsx, so the login and
+ * sign-up pages do not get it.
  */
 import type { Metadata } from 'next';
 import { Geist } from 'next/font/google';
 import type { ReactNode } from 'react';
-import { AppShell } from '@/components/app-shell';
 import { cn } from '@/lib/utils';
 import { Providers } from './providers';
 import './globals.css';
@@ -23,9 +24,7 @@ export default function RootLayout({ children }: { children: ReactNode }): React
   return (
     <html lang="en" className={cn('font-sans', geist.variable)}>
       <body>
-        <Providers>
-          <AppShell>{children}</AppShell>
-        </Providers>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

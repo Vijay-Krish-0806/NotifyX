@@ -17,6 +17,7 @@
  */
 import { environmentManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { SessionEvents } from '@/components/session/session';
 
 // How long fetched data counts as fresh. Pages that need live data (the status page) set their
 // own refresh interval; this default avoids refetching everything on every re-render or focus.
@@ -36,5 +37,10 @@ function getQueryClient(): QueryClient {
 }
 
 export function Providers({ children }: { children: ReactNode }): ReactNode {
-  return <QueryClientProvider client={getQueryClient()}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={getQueryClient()}>
+      <SessionEvents />
+      {children}
+    </QueryClientProvider>
+  );
 }

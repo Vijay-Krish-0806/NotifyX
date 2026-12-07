@@ -5,8 +5,9 @@
  * creating credentials and checking them IS authentication (hard rule 3).
  */
 import { Module } from '@nestjs/common';
+import { AccountService } from './account.service.js';
 import { ApiKeyIdentityController } from './api-key-identity.controller.js';
 import { MeController } from './me.controller.js';
 
-@Module({ controllers: [MeController, ApiKeyIdentityController] })
+@Module({ controllers: [MeController, ApiKeyIdentityController], providers: [AccountService] })
 export class AccountModule {}

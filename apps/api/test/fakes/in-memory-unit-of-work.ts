@@ -51,6 +51,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       this.organizations.set(organization.id, organization);
       return Promise.resolve();
     },
+    findById: (id) => Promise.resolve(this.organizations.get(id)),
   };
 
   private readonly memberRepository: MemberRepository = {
@@ -62,6 +63,12 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       return Promise.resolve();
     },
     findByEmail: (email) => Promise.resolve(this.membersByEmail.get(email)),
+    findInOrganization: (organizationId, id) =>
+      Promise.resolve(
+        [...this.membersByEmail.values()].find(
+          (member) => member.id === id && member.organizationId === organizationId,
+        ),
+      ),
   };
 
   private readonly refreshTokenRepository: RefreshTokenRepository = {

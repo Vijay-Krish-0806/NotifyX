@@ -91,4 +91,42 @@ describe('Prisma account repositories', () => {
     await expect(duplicateId).rejects.not.toBeInstanceOf(EmailAlreadyRegisteredError);
     await expect(duplicateId).rejects.toMatchObject({ code: 'P2002' });
   });
+
+  it('finds the signed-in member and their organization', async () => {
+    const unitOfWork = new PrismaUnitOfWork(await openTestDatabase());
+    const organization = newOrganization();
+    const member = newMember(organization);
+    await unitOfWork.run(async ({ organizations, members }) => {
+      await organizations.add(organization);
+      await members.add(member);
+    });
+
+    const foundOrganization = await unitOfWork.run(({ organizations }) =>
+      organizations.findById(organization.id),
+    );
+    const foundMember = await unitOfWork.run(({ members }) =>
+      members.findInOrganization(organization.id, member.id),
+    );
+
+    expect(foundOrganization).toEqual(organization);
+    expect(foundMember).toEqual(member);
+  });
+
+  it('does not find a member through another organization, even with the exact member ID', async () => {
+    const unitOfWork = new PrismaUnitOfWork(await openTestDatabase());
+    const initech = newOrganization();
+    const globex = newOrganization();
+    const peter = newMember(initech);
+    await unitOfWork.run(async ({ organizations, members }) => {
+      await organizations.add(initech);
+      await organizations.add(globex);
+      await members.add(peter);
+    });
+
+    const found = await unitOfWork.run(({ members }) =>
+      members.findInOrganization(globex.id, peter.id),
+    );
+
+    expect(found).toBeUndefined();
+  });
 });
