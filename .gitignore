@@ -29,3 +29,11 @@ Thumbs.db
 
 # Claude Code personal overrides (the shared .claude/settings.json is committed)
 .claude/settings.local.json
+
+# Agent skills installed by a skills tool (`npx skills add …`): third-party docs for AI coding
+# tools, three copies per editor plus a lock file. They stay on disk for local use; they are not
+# project code, and they are not Prettier-formatted, which fails `pnpm format:check` in CI.
+**/.agents/skills/
+**/.windsurf/skills/
+packages/*/.claude/skills/
+**/skills-lock.json
