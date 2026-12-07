@@ -7,13 +7,16 @@
  * Rendered only inside RequireSession (app/(console)/layout.tsx), so a member always exists. Keeping client code small keeps the JavaScript the
  * browser downloads small.
  */
-import { Activity } from 'lucide-react';
+import { Activity, KeyRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AccountMenu } from '@/components/account-menu';
 import { NavLink } from '@/components/nav-link';
 
 // Each milestone adds its pages here (M3 API keys, M4 notifications, M8 templates, ...).
-const NAVIGATION = [{ href: '/status', label: 'System status', icon: <Activity size={16} /> }];
+const NAVIGATION = [
+  { href: '/api-keys', label: 'API keys', icon: <KeyRound size={16} /> },
+  { href: '/status', label: 'System status', icon: <Activity size={16} /> },
+];
 
 export function AppShell({ children }: { children: ReactNode }): ReactNode {
   return (
