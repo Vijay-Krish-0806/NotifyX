@@ -9,7 +9,7 @@
  * Redis and Kafka is covered by the manual "Prove it" run now, and by Testcontainers from M2.
  */
 import type { INestApplication, Type } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { type TestingModule, Test } from '@nestjs/testing';
 import { Logger } from 'nestjs-pino';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
@@ -113,8 +113,38 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.apiKeyAuthenticator !== undefined) {
     builder = builder.overrideProvider(API_KEY_AUTHENTICATOR).useValue(options.apiKeyAuthenticator);
   }
-  const moduleRef = await builder.compile();
+  const app = await startApp(await builder.compile(), config);
 
+  return { app, postgres, redis, kafka, unitOfWork };
+}
+
+/**
+ * The real AppModule on a REAL Postgres database (a fresh copy per test file, see
+ * createTestDatabase in @notifyx/infrastructure/testing): the production repositories, the
+ * production Unit of Work, the production queries. For the integration tests, where the point is
+ * what the SQL really does, such as the tenant filter in every query.
+ *
+ * Only what these tests never reach is replaced: Redis and Kafka (pinged by /health/ready alone),
+ * and argon2id's cost (kept real, made cheap).
+ */
+export async function createPostgresTestApp(databaseUrl: string): Promise<INestApplication<App>> {
+  const config: AppConfig = { ...TEST_CONFIG, database: { url: databaseUrl } };
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule.register(config)] })
+    .overrideProvider(RedisClient)
+    .useValue(healthy())
+    .overrideProvider(KafkaAdminClient)
+    .useValue(healthy())
+    .overrideProvider(PASSWORD_HASHER)
+    .useValue(new Argon2idPasswordHasher({ memoryKib: 8, passes: 1, parallelism: 1 }))
+    .compile();
+  return startApp(moduleRef, config);
+}
+
+/** What main.ts does around the module: logger, CORS with the production options, init. */
+async function startApp(
+  moduleRef: TestingModule,
+  config: AppConfig,
+): Promise<INestApplication<App>> {
   // Same CORS options as main.ts, so the CORS tests check the production settings.
   // Options class has only optional data fields; a literal is Nest's documented usage.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
@@ -124,6 +154,5 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   });
   app.useLogger(app.get(Logger));
   await app.init();
-
-  return { app, postgres, redis, kafka, unitOfWork };
+  return app;
 }

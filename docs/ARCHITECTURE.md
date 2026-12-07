@@ -194,6 +194,17 @@ purpose, so a migration that drops one fails the build. Prisma 7.10.1 error shap
 unique `P2002`, foreign key `P2003`, CHECK `P2039` with Postgres `23514` and the constraint name in
 `meta.driverAdapterError.cause`.
 
+**API integration tests** (`apps/api/vitest.integration.config.ts`, files `test/*.integration-spec.ts`)
+reuse that global setup through `@notifyx/infrastructure/testing` (`createTestDatabase`) and boot
+the real `AppModule` on a fresh database (`createPostgresTestApp`: production repositories and Unit
+of Work; only Redis, Kafka and argon2id's cost replaced). **Tenant isolation suite**
+(`tenant-isolation.integration-spec.ts`): two organizations signed up through the API; for every
+tenant route, one attacks with the other's real IDs and must get 404 (never 403) with the data
+unchanged, and naming the other organization in the query, an `X-Organization-Id` header or the body
+must change nothing. Its route inventory reads Express 5's `app.router` and fails when a served route
+has neither an isolation case nor a written exemption, so **every new endpoint must add its entry to
+`ROUTES` there**. Middleware mounts are excluded by path (`/{*splat}`: nestjs-pino request logging).
+
 | Action           | Version | Pinned commit                                                                                           |
 | ---------------- | ------- | ------------------------------------------------------------------------------------------------------- |
 | actions/checkout | v7.0.1  | `3d3c42e5aac5ba805825da76410c181273ba90b1`                                                              |

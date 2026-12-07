@@ -10,7 +10,8 @@
     "dev:run": "node --watch --watch-preserve-output dist/main.js",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",
