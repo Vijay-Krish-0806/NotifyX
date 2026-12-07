@@ -9,6 +9,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PasswordInput } from './password-input';
 
 interface FormFieldProps extends Omit<ComponentProps<'input'>, 'id'> {
   readonly id: string;
@@ -17,13 +18,19 @@ interface FormFieldProps extends Omit<ComponentProps<'input'>, 'id'> {
   readonly error?: string;
 }
 
-export function FormField({ id, label, hint, error, ...input }: FormFieldProps): ReactNode {
+export function FormField({ id, label, hint, error, type, ...input }: FormFieldProps): ReactNode {
   const describedBy =
     error !== undefined ? `${id}-error` : hint !== undefined ? `${id}-hint` : undefined;
+  const wiring = { id, 'aria-invalid': error !== undefined, 'aria-describedby': describedBy };
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} aria-invalid={error !== undefined} aria-describedby={describedBy} {...input} />
+      {/* Password fields get a show/hide button; see PasswordInput. */}
+      {type === 'password' ? (
+        <PasswordInput {...wiring} {...input} />
+      ) : (
+        <Input {...wiring} type={type} {...input} />
+      )}
       {error !== undefined ? (
         <p id={`${id}-error`} className="text-destructive text-sm">
           {error}
