@@ -14,4 +14,7 @@ export const DOMAIN_ERROR_STATUSES: Readonly<Record<string, number>> = {
   // (always "check your inbox", then email the owner) needs email verification, which we do not
   // have. Rate limiting (M7) makes listing slow; revisit if sign-up gets email verification.
   'account.email_already_registered': 409,
+  // DELETE of an end user whom notifications point at. Their history (who was sent what) is
+  // kept; the customer can still update the person. Erasing it is a later, deliberate feature.
+  'end_user.has_notifications': 409,
 };

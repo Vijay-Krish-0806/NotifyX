@@ -39,6 +39,10 @@ describe('ApiError.from', () => {
 });
 
 describe('fieldPathFromPointer', () => {
+  it('turns the whole-body pointer "#" into the empty path', () => {
+    expect(fieldPathFromPointer('#')).toBe('');
+  });
+
   it('turns a nested pointer into a dotted field path', () => {
     expect(fieldPathFromPointer('#/profile/color')).toBe('profile.color');
   });

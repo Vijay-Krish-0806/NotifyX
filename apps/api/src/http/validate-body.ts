@@ -32,10 +32,17 @@ export function validateBody<Schema extends z.ZodType>(
       BAD_REQUEST,
       'request.invalid_body',
       'The request body is invalid',
-      result.error.issues.map((issue) => ({
-        pointer: toJsonPointer(issue.path),
-        detail: issue.message,
-      })),
+      result.error.issues.flatMap((issue) =>
+        // A strict schema reports all unknown fields as ONE issue on their parent object, with
+        // the names in `keys`. Split it so each pointer names the field to fix ("#/emial"),
+        // as for any other invalid field, instead of pointing at the whole body.
+        issue.code === 'unrecognized_keys'
+          ? issue.keys.map((key) => ({
+              pointer: toJsonPointer([...issue.path, key]),
+              detail: 'Unknown field',
+            }))
+          : [{ pointer: toJsonPointer(issue.path), detail: issue.message }],
+      ),
     );
   }
   return result.data;

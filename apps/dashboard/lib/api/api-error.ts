@@ -62,13 +62,13 @@ export class ApiError extends Error {
 }
 
 /**
- * '#/profile/color' -> 'profile.color'. Undoes the API's JSON Pointer escaping (RFC 6901):
- * '~1' back to '/', then '~0' back to '~'. The reverse order of encoding, or '~01' would decode
- * wrongly.
+ * '#/profile/color' -> 'profile.color'; '#' (the whole body) -> ''. Undoes the API's JSON
+ * Pointer escaping (RFC 6901): '~1' back to '/', then '~0' back to '~'. The reverse order of
+ * encoding, or '~01' would decode wrongly.
  */
 export function fieldPathFromPointer(pointer: string): string {
   return pointer
-    .replace(/^#?\//, '')
+    .replace(/^#?\/?/, '')
     .split('/')
     .map((segment) => segment.replaceAll('~1', '/').replaceAll('~0', '~'))
     .join('.');

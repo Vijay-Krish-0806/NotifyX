@@ -3,19 +3,24 @@
  * (`pnpm test` runs without Docker).
  *
  * It copies the rules the API relies on (a taken email throws EmailAlreadyRegisteredError; a
- * token is revoked only if still active; API keys are filtered by organization), but NOT
+ * token is revoked only if still active; API keys and end users are filtered by organization; an
+ * end user with notifications cannot be deleted), but NOT
  * transactions or concurrency: a write before a throw stays written, and nothing runs in
  * parallel. Atomicity and the real constraints are proven against Postgres in
  * packages/infrastructure's integration tests.
  *
- * Only the account and API key repositories are implemented; the others reject so that a test that starts
- * using them fails loudly instead of silently storing nothing.
+ * Only the account, API key and end-user repositories are implemented; the others reject so that a
+ * test that starts using them fails loudly instead of silently storing nothing.
  */
 import {
   type ApiKey,
   type ApiKeyRepository,
   EmailAlreadyRegisteredError,
   type EmailAddress,
+  type EndUser,
+  EndUserHasNotificationsError,
+  type EndUserId,
+  type EndUserRepository,
   type Member,
   type MemberRepository,
   type Organization,
@@ -31,6 +36,13 @@ export class InMemoryUnitOfWork implements UnitOfWork {
   readonly membersByEmail = new Map<EmailAddress, Member>();
   readonly refreshTokens = new Map<string, RefreshToken>();
   readonly apiKeys = new Map<string, ApiKey>();
+  /** Keyed by endUserKey(organizationId, externalId), the real table's unique key. */
+  readonly endUsers = new Map<string, EndUser>();
+  /**
+   * End users whom notifications point at. Notifications are not stored here, so a test marks a
+   * person directly to stand in for the foreign key that blocks the delete in Postgres.
+   */
+  readonly endUsersWithNotifications = new Set<EndUserId>();
 
   run<Result>(work: (repositories: TransactionalRepositories) => Promise<Result>): Promise<Result> {
     return work({
@@ -43,12 +55,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         findById: unsupported('notifications'),
       },
       deliveries: { save: unsupported('deliveries'), findById: unsupported('deliveries') },
-      // Implemented in M4 step 1b, together with the /v1/end-users routes that use it.
-      endUsers: {
-        upsert: unsupported('endUsers'),
-        findByExternalId: unsupported('endUsers'),
-        remove: unsupported('endUsers'),
-      },
+      endUsers: this.endUserRepository,
     });
   }
 
@@ -140,6 +147,38 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       return Promise.resolve();
     },
   };
+
+  private readonly endUserRepository: EndUserRepository = {
+    upsert: (candidate) => {
+      const key = endUserKey(candidate.organizationId, candidate.externalId);
+      const stored = this.endUsers.get(key);
+      if (stored === undefined) {
+        this.endUsers.set(key, candidate);
+        return Promise.resolve({ outcome: 'created', endUser: candidate });
+      }
+      // As in the real adapter: contact fields replaced, id and createdAt kept.
+      const endUser: EndUser = { ...candidate, id: stored.id, createdAt: stored.createdAt };
+      this.endUsers.set(key, endUser);
+      return Promise.resolve({ outcome: 'updated', endUser });
+    },
+    findByExternalId: (organizationId, externalId) =>
+      Promise.resolve(this.endUsers.get(endUserKey(organizationId, externalId))),
+    remove: (organizationId, externalId) => {
+      const key = endUserKey(organizationId, externalId);
+      const stored = this.endUsers.get(key);
+      if (stored === undefined) return Promise.resolve('notFound');
+      if (this.endUsersWithNotifications.has(stored.id)) {
+        return Promise.reject(new EndUserHasNotificationsError());
+      }
+      this.endUsers.delete(key);
+      return Promise.resolve('deleted');
+    },
+  };
+}
+
+/** The organization is part of the key, as in the real unique index: tenants never collide. */
+function endUserKey(organizationId: string, externalId: string): string {
+  return `${organizationId} ${externalId}`;
 }
 
 function unsupported(repository: string): () => Promise<never> {

@@ -157,6 +157,10 @@ describe('toJsonPointer', () => {
     expect(toJsonPointer(['channels', 1])).toBe('#/channels/1');
   });
 
+  it('points at the whole body with "#", not "#/" (a key named "")', () => {
+    expect(toJsonPointer([])).toBe('#');
+  });
+
   it('escapes "~" and "/" in keys so the pointer cannot point elsewhere', () => {
     expect(toJsonPointer(['a/b', 'c~d'])).toBe('#/a~1b/c~0d');
   });

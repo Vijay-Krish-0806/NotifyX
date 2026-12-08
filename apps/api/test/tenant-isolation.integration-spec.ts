@@ -176,7 +176,85 @@ const ROUTES: Record<string, Route> = {
       expect(response.body).toMatchObject({ organizationId: acme.organizationId });
     },
   },
+
+  // End users are addressed by the CUSTOMER's ID, which is guessable ("user-1", an email), so
+  // these cases do not even need to steal an ID: Acme simply uses the same one Globex uses.
+  'PUT /v1/end-users/:externalId': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      await putEndUser(http, globex, 'iso-put', 'hank@globex.example');
+      const { query, header } = spoof(globex);
+
+      const response = await http()
+        .put('/v1/end-users/iso-put')
+        .query(query)
+        .set('X-Organization-Id', header)
+        .set('Authorization', acme.apiKey)
+        .send({ email: 'wile@acme.example' });
+
+      // 201, not 200: Acme created its OWN "iso-put" instead of overwriting Globex's.
+      expect(response.status).toBe(201);
+      expect(await endUserEmail(http, globex, 'iso-put')).toBe('hank@globex.example');
+      expect(await endUserEmail(http, acme, 'iso-put')).toBe('wile@acme.example');
+    },
+  },
+
+  'GET /v1/end-users/:externalId': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      await putEndUser(http, globex, 'iso-get', 'hank@globex.example');
+      const { query, header } = spoof(globex);
+
+      const response = await http()
+        .get('/v1/end-users/iso-get')
+        .query(query)
+        .set('X-Organization-Id', header)
+        .set('Authorization', acme.apiKey);
+
+      expect(response.status).toBe(404);
+      expect(response.body).not.toHaveProperty('email');
+    },
+  },
+
+  'DELETE /v1/end-users/:externalId': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      await putEndUser(http, globex, 'iso-delete', 'hank@globex.example');
+
+      const response = await http()
+        .delete('/v1/end-users/iso-delete')
+        .set('Authorization', acme.apiKey);
+
+      // 404, and Globex's end user is still there: it was not deleted behind the 404.
+      expect(response.status).toBe(404);
+      expect(await endUserEmail(http, globex, 'iso-delete')).toBe('hank@globex.example');
+    },
+  },
 };
+
+async function putEndUser(
+  http: World['http'],
+  tenant: Tenant,
+  externalId: string,
+  email: string,
+): Promise<void> {
+  const response = await http()
+    .put(`/v1/end-users/${externalId}`)
+    .set('Authorization', tenant.apiKey)
+    .send({ email });
+  expect(response.status).toBe(201);
+}
+
+async function endUserEmail(
+  http: World['http'],
+  tenant: Tenant,
+  externalId: string,
+): Promise<string | undefined> {
+  const response = await http()
+    .get(`/v1/end-users/${externalId}`)
+    .set('Authorization', tenant.apiKey);
+  return (response.body as { email?: string }).email;
+}
 
 async function keyIds(http: World['http'], tenant: Tenant): Promise<string[]> {
   const response = await http().get('/console/api-keys').set('Authorization', tenant.session);

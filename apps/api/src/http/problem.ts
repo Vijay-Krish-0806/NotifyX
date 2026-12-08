@@ -78,6 +78,8 @@ export function statusTitle(status: number): string {
 
 /**
  * Builds a JSON Pointer to a field from its path, e.g. ['profile', 'color'] -> '#/profile/color'.
+ * The empty path is the whole body: '#'. Not '#/', which points at a member named "" (a key
+ * that is the empty string), a different place.
  *
  * RFC 6901 escaping: '~' becomes '~0' and '/' becomes '~1', in that order. Without it, a key
  * that contains a slash ("a/b") would point at the wrong place (key "a", then key "b").
@@ -88,5 +90,5 @@ export function toJsonPointer(path: readonly PropertyKey[]): string {
   const segments = path.map((segment) =>
     String(segment).replaceAll('~', '~0').replaceAll('/', '~1'),
   );
-  return `#/${segments.join('/')}`;
+  return `#${segments.map((segment) => `/${segment}`).join('')}`;
 }

@@ -5,6 +5,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { AccountModule } from './account/account.module.js';
 import { APP_CONFIG, AppConfigModule } from './config/app-config.module.js';
 import type { AppConfig } from './config/config.schema.js';
+import { EndUsersModule } from './end-users/end-users.module.js';
 import { GatewayModule } from './gateway/gateway.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ProblemDetailsFilter } from './http/problem-details.filter.js';
@@ -54,6 +55,7 @@ export class AppModule {
         HealthModule,
         // Feature modules: they get a verified tenant through @Tenant(), never a credential.
         AccountModule,
+        EndUsersModule,
       ],
       providers: [
         // APP_FILTER (rather than app.useGlobalFilters in main.ts) so Nest creates the filter

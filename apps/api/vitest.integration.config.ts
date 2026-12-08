@@ -28,6 +28,7 @@ export default defineConfig({
         find: '@notifyx/infrastructure',
         replacement: source('../../packages/infrastructure/src/index.ts'),
       },
+      { find: '@notifyx/contracts', replacement: source('../../packages/contracts/src/index.ts') },
       { find: '@notifyx/core', replacement: source('../../packages/core/src/index.ts') },
     ],
   },
