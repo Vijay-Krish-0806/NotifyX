@@ -43,6 +43,12 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         findById: unsupported('notifications'),
       },
       deliveries: { save: unsupported('deliveries'), findById: unsupported('deliveries') },
+      // Implemented in M4 step 1b, together with the /v1/end-users routes that use it.
+      endUsers: {
+        upsert: unsupported('endUsers'),
+        findByExternalId: unsupported('endUsers'),
+        remove: unsupported('endUsers'),
+      },
     });
   }
 

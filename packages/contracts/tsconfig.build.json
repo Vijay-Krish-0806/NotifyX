@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The schemas run in two places: Node (the API validates requests) and the browser (the
+    // dashboard validates forms with the same rules). No Node.js globals in shipped code, so
+    // nothing here can quietly depend on `process` or `Buffer` and break the browser build.
+    "types": []
+  },
+  "exclude": ["src/**/*.spec.ts"]
+}

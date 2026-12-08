@@ -107,6 +107,42 @@ export default defineConfig(
     },
   },
 
+  // packages/contracts is loaded by the API (Node) AND the dashboard (browser), so it may import
+  // only zod and its own files. A Nest or Node import here would break the browser build, or
+  // drag a server library into every page. Same allowlist idea as core: it fails closed.
+  {
+    files: ['packages/contracts/src/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: String.raw`^(?!\.{1,2}/|zod$)`,
+              message: 'packages/contracts imports only zod and its own files.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/contracts/src/**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: String.raw`^(?!\.{1,2}/|zod$|vitest$)`,
+              message: 'packages/contracts imports only zod and its own files.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // The API's error contract (apps/api/src/http/problem.ts): every error response carries a
   // stable `code`. Nest's built-in exceptions carry only a status and English text, so a route
   // that threw one would send an error clients cannot branch on. Throw HttpProblem instead. The

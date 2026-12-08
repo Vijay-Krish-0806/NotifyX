@@ -24,6 +24,8 @@ export {
   InvalidDeliveryTransitionError,
 } from './delivery/delivery-errors.js';
 export { assertTransition, DeliveryStatus } from './delivery/delivery-status.js';
+export { type EndUser } from './end-user/end-user.js';
+export { EndUserHasNotificationsError } from './end-user/end-user-errors.js';
 export { DomainError } from './errors/domain-error.js';
 export { type IdempotencyRecord, type Notification } from './notification/notification.js';
 export {
@@ -33,6 +35,11 @@ export {
 export { type ApiKeyRepository, type ApiKeyRevocation } from './ports/api-key-repository.js';
 export { type Clock } from './ports/clock.js';
 export { type DeliveryRepository } from './ports/delivery-repository.js';
+export {
+  type EndUserRemoval,
+  type EndUserRepository,
+  type EndUserUpsert,
+} from './ports/end-user-repository.js';
 export { type IdGenerator } from './ports/id-generator.js';
 export { type NotificationRepository } from './ports/notification-repository.js';
 export { type PasswordHasher } from './ports/password-hasher.js';

@@ -16,7 +16,27 @@
 import { Prisma } from '../generated/prisma/client.js';
 
 export function isUniqueViolationOf(error: unknown, constraintName: string): boolean {
-  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+  return isPrismaErrorOn(error, 'P2002', constraintName);
+}
+
+/**
+ * A row could not be deleted (or changed) because a foreign key still points at it.
+ *
+ * Probed against Prisma 7.10.1 with @prisma/adapter-pg (2026-12-07), deleting an end user that a
+ * notification references:
+ *   code: 'P2003'
+ *   meta.driverAdapterError.cause: { kind: 'RestrictViolation', originalCode: '23001',
+ *     constraint: { index: 'notifications_organization_id_end_user_id_fkey' } }
+ * Note 23001 (restrict_violation), not the more familiar 23503 (foreign_key_violation): Postgres
+ * uses 23001 when the key says ON DELETE RESTRICT. Matching on Prisma's code plus the constraint
+ * name covers both.
+ */
+export function isForeignKeyViolationOf(error: unknown, constraintName: string): boolean {
+  return isPrismaErrorOn(error, 'P2003', constraintName);
+}
+
+function isPrismaErrorOn(error: unknown, prismaCode: string, constraintName: string): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== prismaCode) {
     return false;
   }
   const cause = property(property(error.meta, 'driverAdapterError'), 'cause');
