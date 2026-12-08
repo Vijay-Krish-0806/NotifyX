@@ -56,6 +56,16 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       },
       deliveries: { save: unsupported('deliveries'), findById: unsupported('deliveries') },
       endUsers: this.endUserRepository,
+      // Implemented in M4 step 2a-ii, together with the /console/templates routes that use it.
+      templates: {
+        add: unsupported('templates'),
+        addVersion: unsupported('templates'),
+        findById: unsupported('templates'),
+        list: unsupported('templates'),
+        findVersion: unsupported('templates'),
+        listVersions: unsupported('templates'),
+        remove: unsupported('templates'),
+      },
     });
   }
 

@@ -29,6 +29,7 @@ import { PrismaDeliveryRepository } from './prisma-delivery.repository.js';
 import { PrismaEndUserRepository } from './prisma-end-user.repository.js';
 import { PrismaNotificationRepository } from './prisma-notification.repository.js';
 import { PrismaRefreshTokenRepository } from './prisma-refresh-token.repository.js';
+import { PrismaTemplateRepository } from './prisma-template.repository.js';
 
 export class PrismaUnitOfWork implements UnitOfWork {
   constructor(private readonly prisma: PrismaClient) {}
@@ -45,6 +46,7 @@ export class PrismaUnitOfWork implements UnitOfWork {
         refreshTokens: new PrismaRefreshTokenRepository(tx),
         apiKeys: new PrismaApiKeyRepository(tx),
         endUsers: new PrismaEndUserRepository(tx),
+        templates: new PrismaTemplateRepository(tx),
       }),
     );
   }

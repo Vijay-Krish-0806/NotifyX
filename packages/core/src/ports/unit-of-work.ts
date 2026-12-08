@@ -23,6 +23,7 @@ import type { DeliveryRepository } from './delivery-repository.js';
 import type { EndUserRepository } from './end-user-repository.js';
 import type { NotificationRepository } from './notification-repository.js';
 import type { RefreshTokenRepository } from './refresh-token-repository.js';
+import type { TemplateRepository } from './template-repository.js';
 
 /** The repositories available inside one transaction. All of them share it. */
 export interface TransactionalRepositories {
@@ -33,6 +34,7 @@ export interface TransactionalRepositories {
   readonly refreshTokens: RefreshTokenRepository;
   readonly apiKeys: ApiKeyRepository;
   readonly endUsers: EndUserRepository;
+  readonly templates: TemplateRepository;
 }
 
 export interface UnitOfWork {

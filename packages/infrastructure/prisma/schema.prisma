@@ -221,7 +221,9 @@ model TemplateVersion {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id])
-  template     Template     @relation(fields: [organizationId, templateId], references: [organizationId, id])
+  /// Cascade: deleting a template deletes its versions in the same statement (atomic). Versions
+  /// used by a delivery still block it: deliveries -> template_versions stays RESTRICT.
+  template     Template     @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade)
   deliveries   Delivery[]
 
   @@unique([organizationId, templateId, version])

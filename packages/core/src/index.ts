@@ -44,6 +44,7 @@ export { type IdGenerator } from './ports/id-generator.js';
 export { type NotificationRepository } from './ports/notification-repository.js';
 export { type PasswordHasher } from './ports/password-hasher.js';
 export { type RefreshTokenRepository } from './ports/refresh-token-repository.js';
+export { type TemplateRemoval, type TemplateRepository } from './ports/template-repository.js';
 export { type TransactionalRepositories, type UnitOfWork } from './ports/unit-of-work.js';
 export {
   type ApiKeyId,
@@ -55,6 +56,7 @@ export {
   type OrganizationId,
   type RefreshTokenFamilyId,
   type RefreshTokenId,
+  type TemplateId,
   type TemplateVersionId,
   toApiKeyId,
   toDeliveryEventId,
@@ -65,7 +67,25 @@ export {
   toOrganizationId,
   toRefreshTokenFamilyId,
   toRefreshTokenId,
+  toTemplateId,
   toTemplateVersionId,
 } from './shared/ids.js';
 export { type JsonObject, type JsonValue } from './shared/json.js';
+export {
+  newTemplate,
+  type NewTemplateInput,
+  reviseTemplate,
+  type Template,
+  type TemplateContent,
+  type TemplateRevision,
+  type TemplateVersion,
+  type TemplateWithVersion,
+} from './template/template.js';
+export {
+  TemplateAlreadyExistsError,
+  TemplateInUseError,
+  TemplateSubjectNotAllowedError,
+  TemplateSubjectRequiredError,
+  TemplateVersionConflictError,
+} from './template/template-errors.js';
 export { type Actor, type TenantContext } from './tenant/tenant-context.js';

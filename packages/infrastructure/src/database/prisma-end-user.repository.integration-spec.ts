@@ -6,7 +6,13 @@ import {
   toEndUserId,
 } from '@notifyx/core';
 import { describe, expect, it } from 'vitest';
-import { ACME, GLOBEX, newNotification, openSeededDatabase } from '../../test/domain-fixtures.js';
+import {
+  ACME,
+  barrier,
+  GLOBEX,
+  newNotification,
+  openSeededDatabase,
+} from '../../test/domain-fixtures.js';
 import { UuidV7IdGenerator } from '../uuid-v7-id-generator.js';
 import { PrismaUnitOfWork } from './prisma-unit-of-work.js';
 
@@ -19,20 +25,6 @@ const ASHA_EXTERNAL_ID = 'user-42';
 async function open() {
   const prisma = await openSeededDatabase();
   return { prisma, unitOfWork: new PrismaUnitOfWork(prisma) };
-}
-
-/** Returns a function that resolves only once it has been called `parties` times. */
-function barrier(parties: number): () => Promise<void> {
-  let arrived = 0;
-  let release: () => void = () => undefined;
-  const allArrived = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return () => {
-    arrived += 1;
-    if (arrived === parties) release();
-    return allArrived;
-  };
 }
 
 /** What the API builds from a PUT: a fresh id and time, used only if the user is new. */

@@ -83,3 +83,22 @@ export function change(reason: string, secondsLater = 0): StatusChange {
     at: new Date(Date.now() + secondsLater * 1000),
   };
 }
+
+/**
+ * Returns a function that resolves only once it has been called `parties` times. Race tests
+ * call it inside each transaction, so all of them are open before any of them runs its
+ * statement: without it the "parallel" transactions start one after another and barely overlap
+ * (tried: a naive check-then-insert then passed a race test it should fail).
+ */
+export function barrier(parties: number): () => Promise<void> {
+  let arrived = 0;
+  let release: () => void = () => undefined;
+  const allArrived = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return () => {
+    arrived += 1;
+    if (arrived === parties) release();
+    return allArrived;
+  };
+}
