@@ -41,6 +41,13 @@ export {
   type EndUserUpsert,
 } from './ports/end-user-repository.js';
 export { type IdGenerator } from './ports/id-generator.js';
+export {
+  type NotificationProvider,
+  type OutboundMessage,
+  type SendFailure,
+  type SendResult,
+  type SendSuccess,
+} from './ports/notification-provider.js';
 export { type NotificationRepository } from './ports/notification-repository.js';
 export { type PasswordHasher } from './ports/password-hasher.js';
 export { type RefreshTokenRepository } from './ports/refresh-token-repository.js';

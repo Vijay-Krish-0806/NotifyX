@@ -28,5 +28,6 @@ export { PostgresClient } from './postgres.client.js';
 export { RedisClient } from './redis.client.js';
 export { databaseUrlSetting, kafkaBrokersSetting, redisUrlSetting } from './settings.js';
 export { SystemClock } from './system-clock.js';
+export { SmtpEmailProvider, type SmtpSettings } from './providers/smtp-email-provider.js';
 export { MustacheTemplateRenderer } from './templating/mustache-template-renderer.js';
 export { UuidV7IdGenerator } from './uuid-v7-id-generator.js';

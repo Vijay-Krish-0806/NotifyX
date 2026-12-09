@@ -447,6 +447,9 @@ importers:
       mustache:
         specifier: 4.2.0
         version: 4.2.0
+      nodemailer:
+        specifier: 10.6.5
+        version: 10.6.5
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -4430,6 +4433,10 @@ packages:
   node-releases@2.0.66:
     resolution: {integrity: sha512-uSMWN9/XtWzxaE0d9ZNHe00Hda6028AXH3WRjTsK71neiPCSeL5nGSD9MXTQX/6Qx0k7Op1AyyinmIUw9fBzrg==}
     engines: {node: '>=18'}
+
+  nodemailer@10.6.5:
+    resolution: {integrity: sha512-1ddDjFAIlMzUZv8U3Sfi8ajJetrJP1GBTDM2b6V6Kz9ootDcuuh/2hH5k59s3W27r6/egwAEU3i8ob9doNiE/g==}
+    engines: {node: '>=20.0.0'}
 
   normalize-path@3.0.0:
     resolution: {integrity: sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==}
@@ -9367,6 +9374,8 @@ snapshots:
       skin-tone: 2.0.0
 
   node-releases@2.0.66: {}
+
+  nodemailer@10.6.5: {}
 
   normalize-path@3.0.0: {}
 
