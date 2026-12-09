@@ -11,3 +11,12 @@ export {
   type PutEndUserBody,
   putEndUserBodySchema,
 } from './end-users.js';
+export {
+  channelSchema,
+  type CreateTemplateBody,
+  createTemplateBodySchema,
+  type CreateTemplateVersionBody,
+  createTemplateVersionBodySchema,
+  TEMPLATE_SLUG_PATTERN,
+  templateKeySchema,
+} from './templates.js';

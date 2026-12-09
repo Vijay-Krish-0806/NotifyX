@@ -10,6 +10,7 @@ import { GatewayModule } from './gateway/gateway.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ProblemDetailsFilter } from './http/problem-details.filter.js';
 import { buildLoggerParams } from './logging/logger-params.js';
+import { TemplatesModule } from './templates/templates.module.js';
 
 // Shows up in broker logs and metrics, so you can tell the API's connections from the worker's.
 const KAFKA_CLIENT_ID = 'notifyx-api';
@@ -56,6 +57,7 @@ export class AppModule {
         // Feature modules: they get a verified tenant through @Tenant(), never a credential.
         AccountModule,
         EndUsersModule,
+        TemplatesModule,
       ],
       providers: [
         // APP_FILTER (rather than app.useGlobalFilters in main.ts) so Nest creates the filter

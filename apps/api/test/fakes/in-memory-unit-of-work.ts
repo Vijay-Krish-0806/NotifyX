@@ -3,13 +3,14 @@
  * (`pnpm test` runs without Docker).
  *
  * It copies the rules the API relies on (a taken email throws EmailAlreadyRegisteredError; a
- * token is revoked only if still active; API keys and end users are filtered by organization; an
- * end user with notifications cannot be deleted), but NOT
+ * token is revoked only if still active; API keys, end users and templates are filtered by
+ * organization; an end user with notifications or a used template cannot be deleted; a template
+ * version is added only on top of the current one), but NOT
  * transactions or concurrency: a write before a throw stays written, and nothing runs in
  * parallel. Atomicity and the real constraints are proven against Postgres in
  * packages/infrastructure's integration tests.
  *
- * Only the account, API key and end-user repositories are implemented; the others reject so that a
+ * Only the account, API key, end-user and template repositories are implemented; the others reject so that a
  * test that starts using them fails loudly instead of silently storing nothing.
  */
 import {
@@ -27,6 +28,13 @@ import {
   type OrganizationRepository,
   type RefreshToken,
   type RefreshTokenRepository,
+  type Template,
+  TemplateAlreadyExistsError,
+  type TemplateId,
+  TemplateInUseError,
+  type TemplateRepository,
+  type TemplateVersion,
+  TemplateVersionConflictError,
   type TransactionalRepositories,
   type UnitOfWork,
 } from '@notifyx/core';
@@ -43,6 +51,10 @@ export class InMemoryUnitOfWork implements UnitOfWork {
    * person directly to stand in for the foreign key that blocks the delete in Postgres.
    */
   readonly endUsersWithNotifications = new Set<EndUserId>();
+  readonly templates = new Map<TemplateId, Template>();
+  readonly templateVersions: TemplateVersion[] = [];
+  /** Templates that deliveries were rendered with: stands in for the FK that blocks a delete. */
+  readonly templatesInUse = new Set<TemplateId>();
 
   run<Result>(work: (repositories: TransactionalRepositories) => Promise<Result>): Promise<Result> {
     return work({
@@ -56,16 +68,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       },
       deliveries: { save: unsupported('deliveries'), findById: unsupported('deliveries') },
       endUsers: this.endUserRepository,
-      // Implemented in M4 step 2a-ii, together with the /console/templates routes that use it.
-      templates: {
-        add: unsupported('templates'),
-        addVersion: unsupported('templates'),
-        findById: unsupported('templates'),
-        list: unsupported('templates'),
-        findVersion: unsupported('templates'),
-        listVersions: unsupported('templates'),
-        remove: unsupported('templates'),
-      },
+      templates: this.templateRepository,
     });
   }
 
@@ -184,6 +187,77 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       return Promise.resolve('deleted');
     },
   };
+
+  private readonly templateRepository: TemplateRepository = {
+    add: (template, version) => {
+      // The real unique key: (organization, key, channel).
+      const taken = [...this.templates.values()].some(
+        (stored) =>
+          stored.organizationId === template.organizationId &&
+          stored.key === template.key &&
+          stored.channel === template.channel,
+      );
+      if (taken) return Promise.reject(new TemplateAlreadyExistsError());
+      this.templates.set(template.id, template);
+      this.templateVersions.push(version);
+      return Promise.resolve();
+    },
+    addVersion: (version) => {
+      const template = this.templates.get(version.templateId);
+      // The real adapter's conditional UPDATE: only on top of the version the edit started from.
+      if (
+        template?.organizationId !== version.organizationId ||
+        template.currentVersion !== version.version - 1
+      ) {
+        return Promise.reject(
+          new TemplateVersionConflictError(version.templateId, version.version - 1),
+        );
+      }
+      this.templates.set(template.id, { ...template, currentVersion: version.version });
+      this.templateVersions.push(version);
+      return Promise.resolve();
+    },
+    findById: (organizationId, id) => Promise.resolve(this.ownTemplate(organizationId, id)),
+    list: (organizationId) =>
+      Promise.resolve(
+        [...this.templates.values()]
+          .filter((template) => template.organizationId === organizationId)
+          .sort((a, b) => a.key.localeCompare(b.key) || a.channel.localeCompare(b.channel)),
+      ),
+    findVersion: (organizationId, templateId, version) =>
+      Promise.resolve(
+        this.templateVersions.find(
+          (stored) =>
+            stored.organizationId === organizationId &&
+            stored.templateId === templateId &&
+            stored.version === version,
+        ),
+      ),
+    listVersions: (organizationId, templateId) =>
+      Promise.resolve(
+        this.templateVersions
+          .filter(
+            (stored) =>
+              stored.organizationId === organizationId && stored.templateId === templateId,
+          )
+          .sort((a, b) => b.version - a.version),
+      ),
+    remove: (organizationId, id) => {
+      if (this.ownTemplate(organizationId, id) === undefined) return Promise.resolve('notFound');
+      if (this.templatesInUse.has(id)) return Promise.reject(new TemplateInUseError());
+      this.templates.delete(id);
+      // Versions go with it, as with the real ON DELETE CASCADE.
+      const kept = this.templateVersions.filter((stored) => stored.templateId !== id);
+      this.templateVersions.splice(0, this.templateVersions.length, ...kept);
+      return Promise.resolve('deleted');
+    },
+  };
+
+  /** The tenant filter, as in the real adapter: another organization's template is not found. */
+  private ownTemplate(organizationId: string, id: TemplateId): Template | undefined {
+    const template = this.templates.get(id);
+    return template?.organizationId === organizationId ? template : undefined;
+  }
 }
 
 /** The organization is part of the key, as in the real unique index: tenants never collide. */

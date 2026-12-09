@@ -17,4 +17,15 @@ export const DOMAIN_ERROR_STATUSES: Readonly<Record<string, number>> = {
   // DELETE of an end user whom notifications point at. Their history (who was sent what) is
   // kept; the customer can still update the person. Erasing it is a later, deliberate feature.
   'end_user.has_notifications': 409,
+  // A second template for the same event and channel: the send API (step 4) could not tell
+  // which one to use.
+  'template.already_exists': 409,
+  // Someone saved a newer version since this editor loaded the template. 409, not 400: the
+  // request was fine when written; the server's state moved on. Reload, then save again.
+  'template.version_conflict': 409,
+  // DELETE of a template that deliveries were rendered with; their history must stay true.
+  'template.in_use': 409,
+  // 400: the request itself breaks a rule (an email needs a subject, an SMS has none).
+  'template.subject_required': 400,
+  'template.subject_not_allowed': 400,
 };

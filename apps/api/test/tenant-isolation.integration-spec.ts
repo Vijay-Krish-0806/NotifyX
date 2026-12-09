@@ -230,7 +230,147 @@ const ROUTES: Record<string, Route> = {
       expect(await endUserEmail(http, globex, 'iso-delete')).toBe('hank@globex.example');
     },
   },
+
+  // Templates are addressed by our UUID. Each case first gives Globex a template, then Acme
+  // uses Globex's REAL id: the strongest form of guessing.
+  'POST /console/templates': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      const globexId = await createTemplate(http, globex, 'iso-create');
+      const { query, header } = spoof(globex);
+
+      // Same key and channel as Globex's. The body cannot name an organization at all (the
+      // schema is strict: an unknown field is a 400), so the spoof goes in query and header.
+      const response = await http()
+        .post('/console/templates')
+        .query(query)
+        .set('X-Organization-Id', header)
+        .set('Authorization', acme.session)
+        .send(templateBody('iso-create'));
+
+      // 201, not 409 template.already_exists: uniqueness is per organization, and the new
+      // template is Acme's.
+      expect(response.status).toBe(201);
+      const acmeId = (response.body as { id: string }).id;
+      expect(await templateIds(http, acme)).toContain(acmeId);
+      expect(await templateIds(http, globex)).not.toContain(acmeId);
+      expect(await templateIds(http, globex)).toContain(globexId);
+    },
+  },
+
+  'GET /console/templates': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      const globexId = await createTemplate(http, globex, 'iso-list');
+      const { query, header } = spoof(globex);
+
+      const response = await http()
+        .get('/console/templates')
+        .query(query)
+        .set('X-Organization-Id', header)
+        .set('Authorization', acme.session);
+
+      expect(response.status).toBe(200);
+      const ids = (response.body as { items: { id: string }[] }).items.map((item) => item.id);
+      expect(ids).not.toContain(globexId);
+    },
+  },
+
+  'GET /console/templates/:id': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      const globexId = await createTemplate(http, globex, 'iso-get');
+
+      const response = await http()
+        .get(`/console/templates/${globexId}`)
+        .set('Authorization', acme.session);
+
+      expect(response.status).toBe(404);
+      expect(response.body).not.toHaveProperty('body');
+    },
+  },
+
+  'POST /console/templates/:id/versions': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      const globexId = await createTemplate(http, globex, 'iso-revise');
+
+      const response = await http()
+        .post(`/console/templates/${globexId}/versions`)
+        .set('Authorization', acme.session)
+        .send({ baseVersion: 1, subject: 'Hijacked', body: 'Hijacked' });
+
+      // 404, and Globex's text is untouched: no version 2 was written behind the 404.
+      expect(response.status).toBe(404);
+      const own = await http()
+        .get(`/console/templates/${globexId}`)
+        .set('Authorization', globex.session);
+      expect(own.body).toMatchObject({ currentVersion: 1, body: 'Hi {{name}}' });
+    },
+  },
+
+  'GET /console/templates/:id/versions': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      const globexId = await createTemplate(http, globex, 'iso-history');
+
+      const response = await http()
+        .get(`/console/templates/${globexId}/versions`)
+        .set('Authorization', acme.session);
+
+      expect(response.status).toBe(404);
+      expect(response.body).not.toHaveProperty('items');
+    },
+  },
+
+  'GET /console/templates/:id/versions/:version': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      const globexId = await createTemplate(http, globex, 'iso-version');
+
+      const response = await http()
+        .get(`/console/templates/${globexId}/versions/1`)
+        .set('Authorization', acme.session);
+
+      expect(response.status).toBe(404);
+      expect(response.body).not.toHaveProperty('body');
+    },
+  },
+
+  'DELETE /console/templates/:id': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      const globexId = await createTemplate(http, globex, 'iso-delete');
+
+      const response = await http()
+        .delete(`/console/templates/${globexId}`)
+        .set('Authorization', acme.session);
+
+      // 404, and Globex's template is still there: it was not deleted behind the 404.
+      expect(response.status).toBe(404);
+      expect(await templateIds(http, globex)).toContain(globexId);
+    },
+  },
 };
+
+function templateBody(key: string): object {
+  return { key, channel: 'email', subject: 'Hello', body: 'Hi {{name}}' };
+}
+
+/** Creates an email template for `tenant` and returns its id. */
+async function createTemplate(http: World['http'], tenant: Tenant, key: string): Promise<string> {
+  const response = await http()
+    .post('/console/templates')
+    .set('Authorization', tenant.session)
+    .send(templateBody(key));
+  expect(response.status).toBe(201);
+  return (response.body as { id: string }).id;
+}
+
+async function templateIds(http: World['http'], tenant: Tenant): Promise<string[]> {
+  const response = await http().get('/console/templates').set('Authorization', tenant.session);
+  return (response.body as { items: { id: string }[] }).items.map((item) => item.id);
+}
 
 async function putEndUser(
   http: World['http'],
