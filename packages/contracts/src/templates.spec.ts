@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createTemplateBodySchema,
   createTemplateVersionBodySchema,
+  previewTemplateBodySchema,
   templateKeySchema,
 } from './templates.js';
 
@@ -82,5 +83,38 @@ describe('createTemplateVersionBodySchema', () => {
     ['a key, which cannot change after creation', { baseVersion: 1, body: 'Hi', key: 'other' }],
   ])('rejects %s', (_reason, body) => {
     expect(createTemplateVersionBodySchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('previewTemplateBodySchema', () => {
+  it('defaults the payload to an empty object', () => {
+    expect(previewTemplateBodySchema.parse({ channel: 'sms', body: 'Hi {{name}}' })).toEqual({
+      channel: 'sms',
+      subject: null,
+      body: 'Hi {{name}}',
+      payload: {},
+    });
+  });
+
+  it('accepts any JSON object as the payload', () => {
+    const payload = {
+      name: 'Asha',
+      order: { id: 'A-42', items: [{ qty: 2 }] },
+      vip: true,
+      x: null,
+    };
+
+    expect(
+      previewTemplateBodySchema.parse({ channel: 'push', body: 'Hi', payload }).payload,
+    ).toEqual(payload);
+  });
+
+  it.each([
+    ['a payload that is a list', ['Asha']],
+    ['a payload that is a string', 'Asha'],
+  ])('rejects %s: variables are looked up by name', (_case, payload) => {
+    expect(
+      previewTemplateBodySchema.safeParse({ channel: 'push', body: 'Hi', payload }).success,
+    ).toBe(false);
   });
 });

@@ -21,11 +21,13 @@ import {
   newNotification,
   openSeededDatabase,
 } from '../../test/domain-fixtures.js';
+import { MustacheTemplateRenderer } from '../templating/mustache-template-renderer.js';
 import { UuidV7IdGenerator } from '../uuid-v7-id-generator.js';
 import { DEMO_IDS } from './demo-data.js';
 import { PrismaUnitOfWork } from './prisma-unit-of-work.js';
 
 const ids = new UuidV7IdGenerator();
+const renderer = new MustacheTemplateRenderer();
 const CREATED = new Date('2026-12-08T10:00:00.000Z');
 const EDITED = new Date('2026-12-08T11:00:00.000Z');
 
@@ -39,26 +41,33 @@ function created(
   overrides: Partial<NewTemplateInput> = {},
   organizationId: OrganizationId = ACME,
 ): TemplateWithVersion {
-  return newTemplate({
-    id: toTemplateId(ids.newId()),
-    versionId: toTemplateVersionId(ids.newId()),
-    organizationId,
-    key,
-    channel: Channel.EMAIL,
-    category: 'transactional',
-    content: { subject: 'Welcome, {{name}}', body: 'Hi {{name}}, thanks for joining.' },
-    at: CREATED,
-    ...overrides,
-  });
+  return newTemplate(
+    {
+      id: toTemplateId(ids.newId()),
+      versionId: toTemplateVersionId(ids.newId()),
+      organizationId,
+      key,
+      channel: Channel.EMAIL,
+      category: 'transactional',
+      content: { subject: 'Welcome, {{name}}', body: 'Hi {{name}}, thanks for joining.' },
+      at: CREATED,
+      ...overrides,
+    },
+    renderer,
+  );
 }
 
 function revised(template: Template, body: string, baseVersion = template.currentVersion) {
-  return reviseTemplate(template, {
-    baseVersion,
-    versionId: toTemplateVersionId(ids.newId()),
-    content: { subject: 'Welcome, {{name}}', body },
-    at: EDITED,
-  });
+  return reviseTemplate(
+    template,
+    {
+      baseVersion,
+      versionId: toTemplateVersionId(ids.newId()),
+      content: { subject: 'Welcome, {{name}}', body },
+      at: EDITED,
+    },
+    renderer,
+  );
 }
 
 describe('PrismaTemplateRepository', () => {

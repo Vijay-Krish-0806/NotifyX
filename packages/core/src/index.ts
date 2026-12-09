@@ -44,6 +44,12 @@ export { type IdGenerator } from './ports/id-generator.js';
 export { type NotificationRepository } from './ports/notification-repository.js';
 export { type PasswordHasher } from './ports/password-hasher.js';
 export { type RefreshTokenRepository } from './ports/refresh-token-repository.js';
+export {
+  type RenderedText,
+  type RenderOptions,
+  type TemplateFormat,
+  type TemplateRenderer,
+} from './ports/template-renderer.js';
 export { type TemplateRemoval, type TemplateRepository } from './ports/template-repository.js';
 export { type TransactionalRepositories, type UnitOfWork } from './ports/unit-of-work.js';
 export {
@@ -72,6 +78,13 @@ export {
 } from './shared/ids.js';
 export { type JsonObject, type JsonValue } from './shared/json.js';
 export {
+  MAX_RENDERED_BODY_LENGTH,
+  MAX_RENDERED_SUBJECT_LENGTH,
+  type RenderedMessage,
+  renderMessage,
+} from './template/render.js';
+export {
+  assertValidContent,
   newTemplate,
   type NewTemplateInput,
   reviseTemplate,
@@ -85,7 +98,9 @@ export {
   TemplateAlreadyExistsError,
   TemplateInUseError,
   TemplateSubjectNotAllowedError,
+  TemplateOutputTooLargeError,
   TemplateSubjectRequiredError,
+  TemplateSyntaxError,
   TemplateVersionConflictError,
 } from './template/template-errors.js';
 export { type Actor, type TenantContext } from './tenant/tenant-context.js';

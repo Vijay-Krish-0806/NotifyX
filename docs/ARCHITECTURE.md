@@ -22,21 +22,21 @@ Pinned exactly in `package.json` / `pnpm-lock.yaml`.
 
 ### apps/api
 
-| Package                                         | Version                 | Note                                                                                        |
-| ----------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------- |
-| @nestjs/common, core, platform-express, testing | 12.6.3                  | Express adapter (Express 5.3.0); ESM-only packages                                          |
-| @nestjs/cli                                     | 12.0.15                 | SWC builder, `typeCheck: true` runs `tsc --noEmit` alongside                                |
-| @swc/core / @swc/cli                            | 1.16.22 / 0.8.2         | `@swc/core` build script allowed via `allowBuilds` in `pnpm-workspace.yaml`                 |
-| nestjs-pino / pino / pino-http                  | 5.3.2 / 10.4.0 / 11.0.0 |                                                                                             |
-| pino-pretty                                     | 13.2.0                  | Dev only, used as a pipe; the app always writes JSON                                        |
-| zod                                             | 4.6.7                   | Env validation at boot                                                                      |
-| vitest / unplugin-swc                           | 5.1.2 / 2.0.0           | Tests compiled with SWC, as in the NestJS SWC recipe                                        |
-| supertest                                       | 7.3.2                   |                                                                                             |
-| reflect-metadata / rxjs                         | 0.2.2 / 7.8.2           | Nest peer dependencies                                                                      |
-| @nestjs/terminus                                | 12.2.0                  | Readiness checks; custom indicators, `degradedOnFailure()` for Kafka, SIGTERM drain         |
-| jose                                            | 6.2.19                  | Console access tokens (HS256 JWT); no dependencies. Does not check HMAC key length          |
-| cookie                                          | 2.0.2                   | `parseCookie` reads the refresh cookie on the auth routes only; no dependencies             |
-| @notifyx/contracts                              | workspace               | Request schemas (`/v1/end-users`, `/console/templates`); tests alias it to `src/` like core |
+| Package                                         | Version                 | Note                                                                                                       |
+| ----------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------- |
+| @nestjs/common, core, platform-express, testing | 12.6.3                  | Express adapter (Express 5.3.0); ESM-only packages                                                         |
+| @nestjs/cli                                     | 12.0.15                 | SWC builder, `typeCheck: true` runs `tsc --noEmit` alongside                                               |
+| @swc/core / @swc/cli                            | 1.16.22 / 0.8.2         | `@swc/core` build script allowed via `allowBuilds` in `pnpm-workspace.yaml`                                |
+| nestjs-pino / pino / pino-http                  | 5.3.2 / 10.4.0 / 11.0.0 |                                                                                                            |
+| pino-pretty                                     | 13.2.0                  | Dev only, used as a pipe; the app always writes JSON                                                       |
+| zod                                             | 4.6.7                   | Env validation at boot                                                                                     |
+| vitest / unplugin-swc                           | 5.1.2 / 2.0.0           | Tests compiled with SWC, as in the NestJS SWC recipe                                                       |
+| supertest                                       | 7.3.2                   |                                                                                                            |
+| reflect-metadata / rxjs                         | 0.2.2 / 7.8.2           | Nest peer dependencies                                                                                     |
+| @nestjs/terminus                                | 12.2.0                  | Readiness checks; custom indicators, `degradedOnFailure()` for Kafka, SIGTERM drain                        |
+| jose                                            | 6.2.19                  | Console access tokens (HS256 JWT); no dependencies. Does not check HMAC key length                         |
+| cookie                                          | 2.0.2                   | `parseCookie` reads the refresh cookie on the auth routes only; no dependencies                            |
+| @notifyx/contracts                              | workspace               | Request schemas (`/v1/end-users`, `/console/templates`, incl. preview); tests alias it to `src/` like core |
 
 ### packages/core (`@notifyx/core`)
 
@@ -53,11 +53,18 @@ Ports defined so far (implemented in `packages/infrastructure`, see below): `Uni
 `TemplateRepository` (`add`, `addVersion` guarded by the base version or `TemplateVersionConflictError`,
 `findById`, `list`, `findVersion`, `listVersions`, `remove` → `deleted` | `notFound`, or `TemplateInUseError`),
 `NotificationRepository`, `DeliveryRepository` (`save` = insert, or update guarded by the
-loaded status), `IdGenerator` (UUIDv7), `Clock`. `TenantContext` (organization + actor, the
+loaded status), `IdGenerator` (UUIDv7), `Clock`, `TemplateRenderer` (`syntaxError(source)` →
+reason or undefined; `render(source, variables, { format: 'html' | 'text', maxLength })` →
+`{ text, missingVariables }`, or `TemplateOutputTooLargeError`). `TenantContext` (organization + actor, the
 gateway's output and every use case's tenant input) lives in `src/tenant/`. Templates (`src/template/`):
 `newTemplate` (version 1) and `reviseTemplate` (version N+1, current at once; `baseVersion` must equal
 `currentVersion`) are the only way to build a template or version; subject required for email,
-refused for SMS, optional for push and in-app.
+refused for SMS, optional for push and in-app; subject and body must pass the renderer's syntax
+check (`TemplateSyntaxError`, naming the field). `renderMessage` (`src/template/render.ts`) checks
+the same rules, then renders: HTML escaping for an email body only, plain text for subjects and
+other channels; limits 1 000 characters (subject) and 512 KiB (body); returns
+`missingVariables` (printed variables that are absent, null, a list or an object; deduplicated)
+without refusing.
 
 | Package | Version | Note                                                              |
 | ------- | ------- | ----------------------------------------------------------------- |
@@ -103,11 +110,12 @@ Adapters for the core ports (`src/database/`, `src/`):
 | `TemplateRepository`                         | `PrismaTemplateRepository`                               | Not exported. Every query filters by `organization_id`. `add`: unique `templates_organization_id_key_channel_key` → `TemplateAlreadyExistsError`. `addVersion`: `UPDATE templates SET current_version = N+1 WHERE … AND current_version = N` first (takes the row lock), 0 rows → `TemplateVersionConflictError`, then inserts the version (10 concurrent saves from one base → 1 wins, 9 conflicts, proven with a barrier; without the condition the test fails). `remove`: one `deleteMany` on templates, versions cascade; a used version hits `deliveries_organization_id_template_version_id_fkey` (RESTRICT) → `TemplateInUseError`, nothing deleted |
 | `PasswordHasher`                             | `Argon2idPasswordHasher`                                 | Node built-in `crypto.argon2` (>= 24.7). OWASP minimum cost m=19456 KiB, t=2, p=1 (~29 ms median per hash, i5-12450H, measured 2026-12-03); 16-byte salt, 32-byte hash; PHC string `$argon2id$v=19$m=…,t=…,p=…$salt$hash`; verify reads the cost from the stored string; input NFKC-normalized; constant-time compare                                                                                                                                                                                                                                                                                                                                      |
 | `IdGenerator`                                | `UuidV7IdGenerator`                                      | `crypto.randomUUIDv7()` (Node built-in). Random order within one millisecond                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `TemplateRenderer`                           | `MustacheTemplateRenderer` (`src/templating/`)           | mustache.js with an own-properties-only lookup that never calls functions (stock lookup uses `in` and calls inherited `constructor`, `toString`, `items.map`), a fresh `Writer` per call (stock default writer caches every template forever), output counted per leaf and stopped at `maxLength`. `syntaxError` also refuses `{{{x}}}` / `{{& x}}` (unescaped) and partials                                                                                                                                                                                                                                                                               |
 | `Clock`                                      | `SystemClock`                                            | `new Date()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Nest wiring: `InfrastructureModule.forRoot` also provides the ports under the tokens in
 `src/port-tokens.ts` (`UNIT_OF_WORK` when `postgres` is configured, plus `PASSWORD_HASHER`,
-`ID_GENERATOR`, `CLOCK`). One `PrismaDatabase` (Prisma Client) per process, lazy, disconnected at
+`ID_GENERATOR`, `CLOCK`, `TEMPLATE_RENDERER`). One `PrismaDatabase` (Prisma Client) per process, lazy, disconnected at
 shutdown; it is a second small pool next to `PostgresClient`'s (readiness).
 
 | Package                                                 | Version          | Note                                                                                                                                                                                                                                       |
@@ -120,6 +128,7 @@ shutdown; it is a second small pool next to `PostgresClient`'s (readiness).
 | redis (node-redis)                                      | 6.4.0            | `disableOfflineQueue: true`; connect not awaited at boot (it retries until reachable)                                                                                                                                                      |
 | @platformatic/kafka                                     | 2.20.0           | Admin client for metadata checks; supports Kafka 3.5.0–4.2.0                                                                                                                                                                               |
 | zod                                                     | 4.6.7            | Shared setting rules: `databaseUrlSetting`, `redisUrlSetting`, `kafkaBrokersSetting`                                                                                                                                                       |
+| mustache / @types/mustache                              | 4.2.0 / 4.2.6    | Logic-less templates; no dependencies. Last release 2021 (finished spec); ESM build exports only `default`                                                                                                                                 |
 | @nestjs/common / nestjs-pino                            | ^12.0.0 / ^5.3.0 | Peer dependencies (the apps provide them)                                                                                                                                                                                                  |
 
 ### apps/worker
@@ -296,31 +305,33 @@ framework errors with a generic code; anything else → 500 with a generic detai
 logged at error level. Nest's built-in exceptions are banned in `apps/api/src` by lint. Exception:
 `GET /health/ready` keeps the Terminus body on 503.
 
-| Code                               | Status | When                                                              |
-| ---------------------------------- | ------ | ----------------------------------------------------------------- |
-| `request.invalid_body`             | 400    | Body fails its schema; `errors` lists the fields                  |
-| `request.malformed`                | 400    | Body cannot be parsed (not valid JSON)                            |
-| `request.too_large`                | 413    | Body over the parser limit (Express default 100 kB)               |
-| `request.rejected`                 | 4xx    | Any other framework-level refusal                                 |
-| `route.not_found`                  | 404    | No route for this method and path                                 |
-| `auth.unauthenticated`             | 401    | Missing or invalid credential (with `WWW-Authenticate`)           |
-| `auth.invalid_credentials`         | 401    | Login: unknown email or wrong password                            |
-| `auth.refresh_rejected`            | 401    | Refresh cookie missing, unknown, expired or revoked               |
-| `auth.origin_not_allowed`          | 403    | `/console/auth/*` called from an origin other than the dashboard  |
-| `account.email_already_registered` | 409    | Sign-up with an email that already has an account (domain)        |
-| `member.not_found`                 | 404    | Valid session for a member that no longer exists                  |
-| `api_key.not_found`                | 404    | Unknown, malformed or another tenant's API key ID                 |
-| `end_user.invalid_external_id`     | 400    | PUT with an externalId outside the allowed characters             |
-| `end_user.not_found`               | 404    | Unknown or impossible externalId, or another tenant's             |
-| `end_user.has_notifications`       | 409    | DELETE of an end user whom notifications point at (domain)        |
-| `template.not_found`               | 404    | Unknown or malformed template ID, or another tenant's             |
-| `template_version.not_found`       | 404    | No such version (or not a plain number), or no such template      |
-| `template.already_exists`          | 409    | Create with a key + channel the organization already has (domain) |
-| `template.version_conflict`        | 409    | Save with a `baseVersion` that is no longer current (domain)      |
-| `template.in_use`                  | 409    | DELETE of a template deliveries were rendered with (domain)       |
-| `template.subject_required`        | 400    | Email template without a subject (domain)                         |
-| `template.subject_not_allowed`     | 400    | SMS template with a subject (domain)                              |
-| `internal_error`                   | 500    | Anything unexpected; details only in the log                      |
+| Code                               | Status | When                                                                      |
+| ---------------------------------- | ------ | ------------------------------------------------------------------------- |
+| `request.invalid_body`             | 400    | Body fails its schema; `errors` lists the fields                          |
+| `request.malformed`                | 400    | Body cannot be parsed (not valid JSON)                                    |
+| `request.too_large`                | 413    | Body over the parser limit (Express default 100 kB)                       |
+| `request.rejected`                 | 4xx    | Any other framework-level refusal                                         |
+| `route.not_found`                  | 404    | No route for this method and path                                         |
+| `auth.unauthenticated`             | 401    | Missing or invalid credential (with `WWW-Authenticate`)                   |
+| `auth.invalid_credentials`         | 401    | Login: unknown email or wrong password                                    |
+| `auth.refresh_rejected`            | 401    | Refresh cookie missing, unknown, expired or revoked                       |
+| `auth.origin_not_allowed`          | 403    | `/console/auth/*` called from an origin other than the dashboard          |
+| `account.email_already_registered` | 409    | Sign-up with an email that already has an account (domain)                |
+| `member.not_found`                 | 404    | Valid session for a member that no longer exists                          |
+| `api_key.not_found`                | 404    | Unknown, malformed or another tenant's API key ID                         |
+| `end_user.invalid_external_id`     | 400    | PUT with an externalId outside the allowed characters                     |
+| `end_user.not_found`               | 404    | Unknown or impossible externalId, or another tenant's                     |
+| `end_user.has_notifications`       | 409    | DELETE of an end user whom notifications point at (domain)                |
+| `template.not_found`               | 404    | Unknown or malformed template ID, or another tenant's                     |
+| `template_version.not_found`       | 404    | No such version (or not a plain number), or no such template              |
+| `template.already_exists`          | 409    | Create with a key + channel the organization already has (domain)         |
+| `template.version_conflict`        | 409    | Save with a `baseVersion` that is no longer current (domain)              |
+| `template.in_use`                  | 409    | DELETE of a template deliveries were rendered with (domain)               |
+| `template.subject_required`        | 400    | Email template without a subject (domain)                                 |
+| `template.subject_not_allowed`     | 400    | SMS template with a subject (domain)                                      |
+| `template.invalid_syntax`          | 400    | Subject or body not a valid template, or `{{{raw}}}` / partial (domain)   |
+| `template.output_too_large`        | 400    | Preview renders past 1 000 (subject) / 512 KiB (body) characters (domain) |
+| `internal_error`                   | 500    | Anything unexpected; details only in the log                              |
 
 ## Endpoints
 
@@ -341,6 +352,7 @@ logged at error level. Nest's built-in exceptions are banned in `apps/api/src` b
 | GET    | `/v1/end-users/:externalId`                | api | apiKey                  | 200 the end user, as PUT returns it. 404 `end_user.not_found` for an unknown or impossible ID and another tenant's                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | DELETE | `/v1/end-users/:externalId`                | api | apiKey                  | 204 deleted. 404 `end_user.not_found`. 409 `end_user.has_notifications` while notifications point at the person (FK `ON DELETE RESTRICT`; history kept)                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | POST   | `/console/templates`                       | api | session                 | Body `createTemplateBodySchema` (`@notifyx/contracts`): `{ key, channel, category?, subject?, body }`, unknown fields rejected. `key` and `category`: lowercase slug (`a–z 0–9` joined by single `. _ -`, 1–100). Subject trimmed, 1–255; body 1–100 000 characters, not blank. 201 with `Location` and the detail view `{ id, key, channel, category, currentVersion: 1, createdAt, subject, body, updatedAt }`. 409 `template.already_exists`; 400 `template.subject_required` / `template.subject_not_allowed` / `request.invalid_body`                                                    |
+| POST   | `/console/templates/preview`               | api | session                 | Body `previewTemplateBodySchema`: `{ channel, subject?, body, payload? }` (payload a JSON object, default `{}`). Renders unsaved text, stores and reads nothing (isolation-exempt). 200 `{ subject, body, missingVariables }`. 400 `template.subject_required` / `template.subject_not_allowed` / `template.invalid_syntax` / `template.output_too_large` / `request.invalid_body`                                                                                                                                                                                                            |
 | GET    | `/console/templates`                       | api | session                 | 200 `{ items: [{ id, key, channel, category, currentVersion, createdAt }] }` by key, then channel; no text. Not paginated (tens of templates per tenant)                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | GET    | `/console/templates/:id`                   | api | session                 | 200 the detail view (current version's `subject`, `body`; `updatedAt` = when it was saved). 404 `template.not_found`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | POST   | `/console/templates/:id/versions`          | api | session                 | Save an edit. Body `{ baseVersion, subject?, body }` (key, channel, category cannot change). 201 with `Location: …/versions/N+1` and the detail view; the new version is live at once. 409 `template.version_conflict` if `baseVersion` is not current (also under a race: conditional `UPDATE`). 404 `template.not_found`                                                                                                                                                                                                                                                                    |

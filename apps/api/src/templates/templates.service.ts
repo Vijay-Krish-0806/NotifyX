@@ -10,15 +10,22 @@
  * from another tenant finds nothing, and the caller answers 404 (hard rule 4).
  */
 import { Inject, Injectable } from '@nestjs/common';
-import type { CreateTemplateBody, CreateTemplateVersionBody } from '@notifyx/contracts';
+import type {
+  CreateTemplateBody,
+  CreateTemplateVersionBody,
+  PreviewTemplateBody,
+} from '@notifyx/contracts';
 import {
   type Clock,
   type IdGenerator,
   newTemplate,
+  type RenderedMessage,
+  renderMessage,
   reviseTemplate,
   type Template,
   type TemplateId,
   type TemplateRemoval,
+  type TemplateRenderer,
   type TemplateVersion,
   type TemplateWithVersion,
   type TenantContext,
@@ -26,7 +33,7 @@ import {
   toTemplateVersionId,
   type UnitOfWork,
 } from '@notifyx/core';
-import { CLOCK, ID_GENERATOR, UNIT_OF_WORK } from '@notifyx/infrastructure';
+import { CLOCK, ID_GENERATOR, TEMPLATE_RENDERER, UNIT_OF_WORK } from '@notifyx/infrastructure';
 
 @Injectable()
 export class TemplatesService {
@@ -34,25 +41,29 @@ export class TemplatesService {
     @Inject(UNIT_OF_WORK) private readonly unitOfWork: UnitOfWork,
     @Inject(ID_GENERATOR) private readonly ids: IdGenerator,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(TEMPLATE_RENDERER) private readonly renderer: TemplateRenderer,
   ) {}
 
   /**
    * @throws TemplateAlreadyExistsError (409) if the organization has one for this key + channel.
-   * @throws TemplateSubjectRequiredError / TemplateSubjectNotAllowedError (400).
+   * @throws TemplateSubjectRequiredError / TemplateSubjectNotAllowedError, TemplateSyntaxError (400).
    */
   async create(tenant: TenantContext, fields: CreateTemplateBody): Promise<TemplateWithVersion> {
     // Built BEFORE the transaction: newTemplate only checks rules and needs no database, so a
     // broken rule costs no connection.
-    const created = newTemplate({
-      id: toTemplateId(this.ids.newId()),
-      versionId: toTemplateVersionId(this.ids.newId()),
-      organizationId: tenant.organizationId,
-      key: fields.key,
-      channel: fields.channel,
-      category: fields.category,
-      content: { subject: fields.subject, body: fields.body },
-      at: this.clock.now(),
-    });
+    const created = newTemplate(
+      {
+        id: toTemplateId(this.ids.newId()),
+        versionId: toTemplateVersionId(this.ids.newId()),
+        organizationId: tenant.organizationId,
+        key: fields.key,
+        channel: fields.channel,
+        category: fields.category,
+        content: { subject: fields.subject, body: fields.body },
+        at: this.clock.now(),
+      },
+      this.renderer,
+    );
     await this.unitOfWork.run(({ templates }) => templates.add(created.template, created.version));
     return created;
   }
@@ -94,12 +105,16 @@ export class TemplatesService {
     return this.unitOfWork.run(async ({ templates }) => {
       const template = await templates.findById(tenant.organizationId, id);
       if (template === undefined) return undefined;
-      const revised = reviseTemplate(template, {
-        baseVersion: fields.baseVersion,
-        versionId: toTemplateVersionId(this.ids.newId()),
-        content: { subject: fields.subject, body: fields.body },
-        at: this.clock.now(),
-      });
+      const revised = reviseTemplate(
+        template,
+        {
+          baseVersion: fields.baseVersion,
+          versionId: toTemplateVersionId(this.ids.newId()),
+          content: { subject: fields.subject, body: fields.body },
+          at: this.clock.now(),
+        },
+        this.renderer,
+      );
       await templates.addVersion(revised.version);
       return revised;
     });
@@ -123,6 +138,21 @@ export class TemplatesService {
   ): Promise<TemplateVersion | undefined> {
     return this.unitOfWork.run(({ templates }) =>
       templates.findVersion(tenant.organizationId, id, version),
+    );
+  }
+
+  /**
+   * Renders text that is not saved, with sample data. Reads and writes nothing, so it needs no
+   * tenant and no Unit of Work: the result depends only on the request.
+   *
+   * @throws the same content errors as create (400), TemplateOutputTooLargeError (400).
+   */
+  preview(fields: PreviewTemplateBody): RenderedMessage {
+    return renderMessage(
+      this.renderer,
+      fields.channel,
+      { subject: fields.subject, body: fields.body },
+      fields.payload,
     );
   }
 

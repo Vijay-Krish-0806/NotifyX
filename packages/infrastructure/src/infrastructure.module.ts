@@ -4,10 +4,17 @@ import { PrismaDatabase } from './database/prisma-database.js';
 import { PrismaUnitOfWork } from './database/prisma-unit-of-work.js';
 import { INFRASTRUCTURE_OPTIONS, type InfrastructureOptions } from './infrastructure-options.js';
 import { KafkaAdminClient } from './kafka-admin.client.js';
-import { CLOCK, ID_GENERATOR, PASSWORD_HASHER, UNIT_OF_WORK } from './port-tokens.js';
+import {
+  CLOCK,
+  ID_GENERATOR,
+  PASSWORD_HASHER,
+  TEMPLATE_RENDERER,
+  UNIT_OF_WORK,
+} from './port-tokens.js';
 import { PostgresClient } from './postgres.client.js';
 import { RedisClient } from './redis.client.js';
 import { SystemClock } from './system-clock.js';
+import { MustacheTemplateRenderer } from './templating/mustache-template-renderer.js';
 import { UuidV7IdGenerator } from './uuid-v7-id-generator.js';
 
 /**
@@ -48,6 +55,8 @@ export class InfrastructureModule {
       { provide: PASSWORD_HASHER, useValue: new Argon2idPasswordHasher() },
       { provide: ID_GENERATOR, useValue: new UuidV7IdGenerator() },
       { provide: CLOCK, useValue: new SystemClock() },
+      // Stateless (each render makes its own writer), so one instance serves every request.
+      { provide: TEMPLATE_RENDERER, useValue: new MustacheTemplateRenderer() },
     ];
     const optionsProvider: Provider = { provide: INFRASTRUCTURE_OPTIONS, useValue: options };
 
@@ -61,6 +70,7 @@ export class InfrastructureModule {
         PASSWORD_HASHER,
         ID_GENERATOR,
         CLOCK,
+        TEMPLATE_RENDERER,
       ],
     };
   }

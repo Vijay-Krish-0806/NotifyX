@@ -17,9 +17,16 @@ export { PrismaUnitOfWork } from './database/prisma-unit-of-work.js';
 export { type InfrastructureOptions } from './infrastructure-options.js';
 export { InfrastructureModule } from './infrastructure.module.js';
 export { KafkaAdminClient } from './kafka-admin.client.js';
-export { CLOCK, ID_GENERATOR, PASSWORD_HASHER, UNIT_OF_WORK } from './port-tokens.js';
+export {
+  CLOCK,
+  ID_GENERATOR,
+  PASSWORD_HASHER,
+  TEMPLATE_RENDERER,
+  UNIT_OF_WORK,
+} from './port-tokens.js';
 export { PostgresClient } from './postgres.client.js';
 export { RedisClient } from './redis.client.js';
 export { databaseUrlSetting, kafkaBrokersSetting, redisUrlSetting } from './settings.js';
 export { SystemClock } from './system-clock.js';
+export { MustacheTemplateRenderer } from './templating/mustache-template-renderer.js';
 export { UuidV7IdGenerator } from './uuid-v7-id-generator.js';

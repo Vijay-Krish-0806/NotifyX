@@ -8,15 +8,18 @@
  * would silently start describing messages nobody was ever sent.
  *
  * The two functions below are the only way to make a template or a version. They hold the rules
- * (version numbering, which channels take a subject), so the API, the dashboard's future import
- * and any test all obey the same rules without repeating them. Like Delivery.create, they take
- * IDs and the time as input: core cannot generate UUIDs or read the clock.
+ * (version numbering, which channels take a subject, valid template syntax), so the API, the
+ * dashboard's future import and any test all obey the same rules without repeating them. Like
+ * Delivery.create, they take IDs and the time as input: core cannot generate UUIDs or read the
+ * clock. For the same reason they take the renderer: core cannot parse Mustache itself.
  */
 import { Channel } from '../delivery/channel.js';
+import type { TemplateRenderer } from '../ports/template-renderer.js';
 import type { OrganizationId, TemplateId, TemplateVersionId } from '../shared/ids.js';
 import {
   TemplateSubjectNotAllowedError,
   TemplateSubjectRequiredError,
+  TemplateSyntaxError,
   TemplateVersionConflictError,
 } from './template-errors.js';
 
@@ -66,9 +69,16 @@ export interface NewTemplateInput {
   readonly at: Date;
 }
 
-/** A new template and its version 1. */
-export function newTemplate(input: NewTemplateInput): TemplateWithVersion {
-  assertSubjectFits(input.channel, input.content.subject);
+/**
+ * A new template and its version 1.
+ *
+ * @throws TemplateSubjectRequiredError / TemplateSubjectNotAllowedError, TemplateSyntaxError.
+ */
+export function newTemplate(
+  input: NewTemplateInput,
+  renderer: TemplateRenderer,
+): TemplateWithVersion {
+  assertValidContent(input.channel, input.content, renderer);
   const template: Template = {
     id: input.id,
     organizationId: input.organizationId,
@@ -105,11 +115,12 @@ export interface TemplateRevision {
 export function reviseTemplate(
   template: Template,
   revision: TemplateRevision,
+  renderer: TemplateRenderer,
 ): TemplateWithVersion {
   if (revision.baseVersion !== template.currentVersion) {
     throw new TemplateVersionConflictError(template.id, revision.baseVersion);
   }
-  assertSubjectFits(template.channel, revision.content.subject);
+  assertValidContent(template.channel, revision.content, renderer);
   const revised: Template = { ...template, currentVersion: template.currentVersion + 1 };
   return {
     template: revised,
@@ -132,6 +143,27 @@ function versionOf(
     body: content.body,
     createdAt: at,
   };
+}
+
+/**
+ * The rules every version's text must meet, checked when it is saved and again before a preview
+ * of unsaved text (render.ts).
+ *
+ * Syntax is checked at SAVE time so that a typo such as an unclosed {{#items}} is a 400 in the
+ * editor, while its author is looking at it, rather than a failed delivery hours later.
+ */
+export function assertValidContent(
+  channel: Channel,
+  content: TemplateContent,
+  renderer: TemplateRenderer,
+): void {
+  assertSubjectFits(channel, content.subject);
+  if (content.subject !== null) {
+    const reason = renderer.syntaxError(content.subject);
+    if (reason !== undefined) throw new TemplateSyntaxError('subject', reason);
+  }
+  const reason = renderer.syntaxError(content.body);
+  if (reason !== undefined) throw new TemplateSyntaxError('body', reason);
 }
 
 /**

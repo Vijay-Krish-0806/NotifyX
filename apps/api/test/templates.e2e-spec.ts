@@ -148,6 +148,105 @@ describe('/console/templates', () => {
     });
   });
 
+  describe('template syntax, checked when saved', () => {
+    it('refuses a create whose body is not a valid template: 400, naming field and reason', async () => {
+      const response = await create({ ...SHIPPED_EMAIL, key: 'broken', body: 'Hi {{#items}}' });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({
+        code: 'template.invalid_syntax',
+        detail: 'The body is not a valid template: Unclosed section "items" at 13',
+      });
+    });
+
+    it('refuses unescaped output in an edit, so payload values are always escaped', async () => {
+      const id = await created({ ...SHIPPED_EMAIL, key: 'no-raw' });
+
+      const response = await save(id, { baseVersion: 1, subject: '{{{name}}}', body: 'Hi' });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ code: 'template.invalid_syntax' });
+      expect((await get(`/${id}`)).body).toMatchObject({ currentVersion: 1 });
+    });
+  });
+
+  describe('POST /console/templates/preview', () => {
+    const preview = (body: object) =>
+      http().post('/console/templates/preview').set('Authorization', session).send(body);
+
+    it('renders unsaved text with the payload, HTML-escaping only the email body', async () => {
+      const response = await preview({
+        channel: 'email',
+        subject: 'Order {{orderId}} for {{name}}',
+        body: '<p>Hi {{name}}</p>{{#items}}<li>{{title}}</li>{{/items}}',
+        payload: { name: 'Tom & <Jerry>', orderId: 'A-42', items: [{ title: 'Pen' }] },
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        subject: 'Order A-42 for Tom & <Jerry>',
+        body: '<p>Hi Tom &amp; &lt;Jerry&gt;</p><li>Pen</li>',
+        missingVariables: [],
+      });
+    });
+
+    it('lists the variables the payload is missing', async () => {
+      const response = await preview({
+        channel: 'sms',
+        body: 'Code {{code}} for {{user.name}}, valid {{minutes}} min',
+        payload: { minutes: 10 },
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        subject: null,
+        body: 'Code  for , valid 10 min',
+        missingVariables: ['code', 'user.name'],
+      });
+    });
+
+    it('stores nothing', async () => {
+      const before = storage.templateVersions.length;
+
+      await preview({ channel: 'push', body: 'Hi' });
+
+      expect(storage.templateVersions).toHaveLength(before);
+    });
+
+    it.each([
+      ['an email without a subject', { channel: 'email', body: 'Hi' }, 'template.subject_required'],
+      ['invalid syntax', { channel: 'push', body: '{{#a}}' }, 'template.invalid_syntax'],
+      [
+        'output over the limit',
+        // 10 000 items x 100 characters = 1 000 000 characters, past the 512 KiB limit.
+        {
+          channel: 'sms',
+          body: `{{#items}}${'x'.repeat(100)}{{/items}}`,
+          payload: { items: Array.from({ length: 10_000 }, () => 1) },
+        },
+        'template.output_too_large',
+      ],
+      [
+        'a payload that is not an object',
+        { channel: 'sms', body: 'Hi', payload: [] },
+        'request.invalid_body',
+      ],
+    ])('refuses %s with 400', async (_case, body, code) => {
+      const response = await preview(body);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ code });
+    });
+
+    it('needs a session like every /console route', async () => {
+      const response = await http()
+        .post('/console/templates/preview')
+        .send({ channel: 'sms', body: 'Hi' });
+
+      expect(response.status).toBe(401);
+    });
+  });
+
   describe('GET', () => {
     it('lists the templates by key, without their text', async () => {
       const response = await get();

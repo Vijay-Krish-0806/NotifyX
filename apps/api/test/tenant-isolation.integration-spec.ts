@@ -258,6 +258,11 @@ const ROUTES: Record<string, Route> = {
     },
   },
 
+  'POST /console/templates/preview': {
+    kind: 'exempt',
+    reason: 'Reads and stores nothing: renders only the text and payload in the request body.',
+  },
+
   'GET /console/templates': {
     kind: 'tenant',
     isolation: async ({ http, acme, globex }) => {

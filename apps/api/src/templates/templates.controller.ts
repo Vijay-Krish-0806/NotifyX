@@ -2,6 +2,7 @@
  * The dashboard's templates page: /console/templates.
  *
  *   POST   /console/templates                       create (version 1)               201
+ *   POST   /console/templates/preview               render unsaved text              200
  *   GET    /console/templates                       list, without text               200
  *   GET    /console/templates/:id                   one, with its current text       200
  *   POST   /console/templates/:id/versions          save an edit as version N+1      201
@@ -18,10 +19,15 @@
  *
  * Errors from core arrive as domain errors and become problems in domain-error-statuses.ts:
  * template.already_exists 409, template.version_conflict 409, template.in_use 409,
- * template.subject_required 400, template.subject_not_allowed 400.
+ * template.subject_required 400, template.subject_not_allowed 400, template.invalid_syntax 400,
+ * template.output_too_large 400.
  */
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Res } from '@nestjs/common';
-import { createTemplateBodySchema, createTemplateVersionBodySchema } from '@notifyx/contracts';
+import {
+  createTemplateBodySchema,
+  createTemplateVersionBodySchema,
+  previewTemplateBodySchema,
+} from '@notifyx/contracts';
 import {
   type Template,
   type TemplateId,
@@ -81,6 +87,13 @@ export interface TemplateDetailView extends TemplateView {
   readonly updatedAt: string;
 }
 
+/** The rendered text, as the person would receive it. */
+export interface PreviewView {
+  readonly subject: string | null;
+  readonly body: string;
+  readonly missingVariables: string[];
+}
+
 @SessionAuth()
 @Controller('console/templates')
 export class TemplatesController {
@@ -101,6 +114,27 @@ export class TemplatesController {
     const created = await this.templates.create(tenant, fields);
     response.location(`/console/templates/${created.template.id}`);
     return toDetailView(created);
+  }
+
+  /**
+   * Renders the editor's current, unsaved text with sample data. 200, not 201: nothing is
+   * created. A POST rather than a GET because the text and payload travel in a body.
+   *
+   * `missingVariables` lists the variables the text prints but the payload lacks. Here that is
+   * information for the author; a real send will refuse a delivery that has any (step 4).
+   *
+   * Declared before the ':id' routes for readability only: Express matches method AND path,
+   * and no other POST route has a single segment after /console/templates.
+   */
+  @Post('preview')
+  @HttpCode(200)
+  preview(@Body() body: unknown): PreviewView {
+    const rendered = this.templates.preview(validateBody(previewTemplateBodySchema, body));
+    return {
+      subject: rendered.subject,
+      body: rendered.body,
+      missingVariables: [...rendered.missingVariables],
+    };
   }
 
   @Get()

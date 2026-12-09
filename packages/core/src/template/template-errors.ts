@@ -56,3 +56,31 @@ export class TemplateSubjectNotAllowedError extends DomainError {
     super('An SMS template cannot have a subject');
   }
 }
+
+/**
+ * The subject or body is not a valid template, e.g. a section opened and never closed. Caught
+ * when the template is saved, so a broken template never reaches a send.
+ */
+export class TemplateSyntaxError extends DomainError {
+  override readonly code = 'template.invalid_syntax';
+
+  constructor(
+    readonly field: 'subject' | 'body',
+    readonly reason: string,
+  ) {
+    super(`The ${field} is not a valid template: ${reason}`);
+  }
+}
+
+/**
+ * Rendering produced more text than any message should have. A {{#section}} repeats its text
+ * once per item, so a long section over a long list can multiply into gigabytes; the renderer
+ * stops at the limit instead of exhausting memory.
+ */
+export class TemplateOutputTooLargeError extends DomainError {
+  override readonly code = 'template.output_too_large';
+
+  constructor(readonly maxLength: number) {
+    super(`The rendered message is longer than ${String(maxLength)} characters`);
+  }
+}

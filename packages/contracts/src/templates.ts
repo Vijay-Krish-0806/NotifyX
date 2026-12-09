@@ -92,3 +92,18 @@ export const createTemplateVersionBodySchema = z.strictObject({
 });
 
 export type CreateTemplateVersionBody = z.output<typeof createTemplateVersionBodySchema>;
+
+/**
+ * POST /console/templates/preview: render UNSAVED text with sample data, so the editor shows
+ * the result while the author types, before anything is saved as a version.
+ *
+ * `payload` is the same JSON object a send will carry (step 4): { "name": "Asha", ... }.
+ * Size is bounded by the API's 100 kB body limit.
+ */
+export const previewTemplateBodySchema = z.strictObject({
+  channel: channelSchema,
+  ...content,
+  payload: z.record(z.string(), z.json()).default({}),
+});
+
+export type PreviewTemplateBody = z.output<typeof previewTemplateBodySchema>;

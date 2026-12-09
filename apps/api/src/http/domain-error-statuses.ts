@@ -28,4 +28,10 @@ export const DOMAIN_ERROR_STATUSES: Readonly<Record<string, number>> = {
   // 400: the request itself breaks a rule (an email needs a subject, an SMS has none).
   'template.subject_required': 400,
   'template.subject_not_allowed': 400,
+  // The subject or body is not a valid template (e.g. an unclosed {{#section}}), or uses a tag
+  // we refuse ({{{raw}}}, partials). The detail says which field and why.
+  'template.invalid_syntax': 400,
+  // Preview text that renders to more than the limit. At send time (step 4) the same error will
+  // fail the delivery for good: retrying renders the same text again.
+  'template.output_too_large': 400,
 };

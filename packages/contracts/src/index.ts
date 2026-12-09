@@ -17,6 +17,8 @@ export {
   createTemplateBodySchema,
   type CreateTemplateVersionBody,
   createTemplateVersionBodySchema,
+  type PreviewTemplateBody,
+  previewTemplateBodySchema,
   TEMPLATE_SLUG_PATTERN,
   templateKeySchema,
 } from './templates.js';

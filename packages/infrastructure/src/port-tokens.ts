@@ -16,3 +16,4 @@ export const UNIT_OF_WORK = Symbol('UNIT_OF_WORK');
 export const PASSWORD_HASHER = Symbol('PASSWORD_HASHER');
 export const ID_GENERATOR = Symbol('ID_GENERATOR');
 export const CLOCK = Symbol('CLOCK');
+export const TEMPLATE_RENDERER = Symbol('TEMPLATE_RENDERER');
