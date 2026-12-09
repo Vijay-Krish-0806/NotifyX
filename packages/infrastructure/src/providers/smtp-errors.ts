@@ -12,7 +12,7 @@
  * except 503) on errors that carry a reply. Errors that never got a reply (connection refused,
  * timeout, TLS) carry only nodemailer's own `code`, mapped by hand below.
  *
- * Verified on nodemailer 10.6.5 against Mailpit v1.34.0: a refused recipient throws
+ * Verified on nodemailer 10.6.4 against Mailpit v1.34.0: a refused recipient throws
  * { code: 'EENVELOPE', responseCode: 550, permanent: true }; a closed port throws
  * { code: 'ESOCKET', originalCode: 'ECONNREFUSED' } with no responseCode.
  */

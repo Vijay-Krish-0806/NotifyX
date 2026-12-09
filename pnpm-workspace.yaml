@@ -19,4 +19,3 @@ allowBuilds:
   protobufjs: false
 minimumReleaseAgeExclude:
   - '@types/node@26.6.11'
-  - nodemailer@10.6.5

@@ -1,5 +1,5 @@
 /**
- * NotificationProvider (a core port) for email over SMTP, on nodemailer 10.6.5.
+ * NotificationProvider (a core port) for email over SMTP, on nodemailer 10.6.4.
  *
  * Locally the SMTP server is Mailpit (an inbox that keeps everything, at http://127.0.0.1:8025);
  * in production it would be the tenant's own SMTP relay. Which server and credentials to use
@@ -39,7 +39,7 @@ export interface SmtpSettings {
  * Exactly one plain address, "local@domain": no display name, no list, no angle brackets.
  *
  * nodemailer reads a `to` of "a@x.com, b@y.org" as TWO recipients and sends to both (checked on
- * 10.6.5 against Mailpit). An end user's email comes from a tenant's API call, so without this
+ * 10.6.4 against Mailpit). An end user's email comes from a tenant's API call, so without this
  * check one end-user record could copy a message, password-reset links included, to any
  * address. Full RFC 5322 syntax allows more (quoted local parts), which no real signup form
  * produces; refusing those is the safe trade.
@@ -113,7 +113,7 @@ export class SmtpEmailProvider implements NotificationProvider {
         to: message.to,
         // Template rules make the subject required for email; '' is only a fallback for the
         // type, never expected. (Header injection is not a risk here: nodemailer folds a CR/LF
-        // in a subject into a space, checked on 10.6.5.)
+        // in a subject into a space, checked on 10.6.4.)
         subject: message.subject ?? '',
         html: message.body,
         // Our own Message-ID, from the delivery id, instead of a random one. SMTP has no

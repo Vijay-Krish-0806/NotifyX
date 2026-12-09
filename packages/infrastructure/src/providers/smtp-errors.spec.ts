@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { classifySmtpError } from './smtp-errors.js';
 
-/** Builds an error shaped like the ones nodemailer throws (fields as seen on 10.6.5). */
+/** Builds an error shaped like the ones nodemailer throws (fields as seen on 10.6.4). */
 function smtpError(fields: { code?: string; responseCode?: number; permanent?: boolean }): Error {
   return Object.assign(new Error('server said no'), fields);
 }
