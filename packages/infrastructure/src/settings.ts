@@ -25,3 +25,15 @@ export const kafkaBrokersSetting = z
   .string()
   .transform((value) => value.split(',').map((broker) => broker.trim()))
   .pipe(z.array(z.string().regex(KAFKA_BROKER_ADDRESS)).min(1));
+
+/**
+ * PROVIDER_CONFIG_KEY: the AES-256 key for provider credentials (crypto/provider-config-cipher.ts),
+ * as standard base64 of exactly 32 random bytes. Generate one with:
+ *   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+ * A passphrase would not do: AES needs uniformly random key bytes, and a typed phrase has far
+ * less than 256 bits of randomness. A secret: never log it.
+ */
+export const providerConfigKeySetting = z
+  .base64()
+  .transform((value) => new Uint8Array(Buffer.from(value, 'base64')))
+  .refine((key) => key.length === 32, 'must be the base64 of exactly 32 bytes');

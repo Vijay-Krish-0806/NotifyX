@@ -5,12 +5,18 @@
  * prisma.config.ts). Safe to run again: see demo-data.ts for why.
  */
 import { z } from 'zod';
-import { seedDemoData } from './demo-data.js';
+import { seedDemoData, seedDemoProviderConfigs } from './demo-data.js';
 import { createPrismaClient } from './prisma-client.js';
-import { databaseUrlSetting } from '../settings.js';
+import {
+  PROVIDER_CONFIG_KEY_VERSION,
+  ProviderConfigCipher,
+} from '../crypto/provider-config-cipher.js';
+import { databaseUrlSetting, providerConfigKeySetting } from '../settings.js';
 
 const environmentSchema = z.object({
   DATABASE_URL: databaseUrlSetting,
+  // Encrypts the demo provider configs. The API (M4 step 4) must use the same key to read them.
+  PROVIDER_CONFIG_KEY: providerConfigKeySetting,
   // Not 'production': the upserts reset rows to demo values, which would overwrite real data.
   NODE_ENV: z.enum(['development', 'test']),
 });
@@ -33,7 +39,16 @@ async function seed(): Promise<void> {
 
   try {
     await seedDemoData(prisma);
-    console.log('Seeded: 2 organizations, 3 end users, 2 templates with 1 version each.');
+    await seedDemoProviderConfigs(
+      prisma,
+      new ProviderConfigCipher({
+        version: PROVIDER_CONFIG_KEY_VERSION,
+        key: environment.PROVIDER_CONFIG_KEY,
+      }),
+    );
+    console.log(
+      'Seeded: 2 organizations, 3 end users, 2 templates with 1 version each, 1 provider config.',
+    );
   } finally {
     // Close the pool, or Node keeps running with idle connections open.
     await prisma.$disconnect();

@@ -1,7 +1,10 @@
+import { randomBytes } from 'node:crypto';
+import { Channel } from '@notifyx/core';
 import { describe, expect, it } from 'vitest';
 import { openTestDatabase } from '../../test/test-database.js';
+import { ProviderConfigCipher } from '../crypto/provider-config-cipher.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
-import { DEMO_IDS, seedDemoData } from './demo-data.js';
+import { DEMO_IDS, seedDemoData, seedDemoProviderConfigs } from './demo-data.js';
 
 /** Every row the demo data touches, in a stable order, so two reads can be compared whole. */
 async function readDemoRows(prisma: PrismaClient): Promise<unknown> {
@@ -66,5 +69,49 @@ describe('seedDemoData', () => {
       where: { id: DEMO_IDS.orderShippedSmsV1 },
     });
     expect(version.body).toBe('edited text');
+  });
+});
+
+describe('seedDemoProviderConfigs', () => {
+  const cipher = new ProviderConfigCipher({ version: 1, key: new Uint8Array(randomBytes(32)) });
+  const acmeEmail = { organizationId: DEMO_IDS.acme, channel: Channel.EMAIL, type: 'smtp' };
+
+  it("stores Acme's Mailpit settings encrypted, readable only as Acme's email row", async () => {
+    const prisma = await openTestDatabase();
+    await seedDemoData(prisma);
+
+    await seedDemoProviderConfigs(prisma, cipher);
+
+    const row = await prisma.providerConfig.findUniqueOrThrow({
+      where: { id: DEMO_IDS.acmeEmailProvider },
+    });
+    expect(row).toMatchObject({ ...acmeEmail, priority: 1, enabled: true });
+    expect(Buffer.from(row.configEncrypted).toString('latin1')).not.toContain('acme.example');
+    expect(cipher.decrypt(row.configEncrypted, acmeEmail)).toEqual({
+      host: '127.0.0.1',
+      port: 1025,
+      secure: false,
+      from: 'notifications@acme.example',
+    });
+  });
+
+  it('can run again: still one row, new bytes, same settings', async () => {
+    const prisma = await openTestDatabase();
+    await seedDemoData(prisma);
+    await seedDemoProviderConfigs(prisma, cipher);
+    const before = await prisma.providerConfig.findUniqueOrThrow({
+      where: { id: DEMO_IDS.acmeEmailProvider },
+    });
+
+    await seedDemoProviderConfigs(prisma, cipher);
+
+    const after = await prisma.providerConfig.findUniqueOrThrow({
+      where: { id: DEMO_IDS.acmeEmailProvider },
+    });
+    expect(await prisma.providerConfig.count()).toBe(1);
+    expect(after.configEncrypted).not.toEqual(before.configEncrypted);
+    expect(cipher.decrypt(after.configEncrypted, acmeEmail)).toEqual(
+      cipher.decrypt(before.configEncrypted, acmeEmail),
+    );
   });
 });
