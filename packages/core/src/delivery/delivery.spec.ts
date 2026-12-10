@@ -159,3 +159,26 @@ describe('Delivery state protection', () => {
     expect(delivery.unsavedEvents).toHaveLength(1);
   });
 });
+
+describe('Delivery.assignProvider', () => {
+  const PROCESS = { eventId: toDeliveryEventId('event-2'), reason: 'sending', at: QUEUED_AT };
+
+  it('records the provider while PROCESSING, without a timeline event', () => {
+    const delivery = newPendingDelivery();
+    delivery.transitionTo('PROCESSING', PROCESS);
+
+    delivery.assignProvider('smtp');
+
+    expect(delivery.snapshot().provider).toBe('smtp');
+    expect(delivery.unsavedEvents).toHaveLength(2);
+  });
+
+  it('refuses outside PROCESSING: no provider was asked yet', () => {
+    const delivery = newPendingDelivery();
+
+    expect(() => {
+      delivery.assignProvider('smtp');
+    }).toThrow('A provider can only be assigned while PROCESSING, not PENDING');
+    expect(delivery.snapshot().provider).toBeNull();
+  });
+});

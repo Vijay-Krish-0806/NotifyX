@@ -19,6 +19,7 @@
  */
 import type { MemberRepository, OrganizationRepository } from './account-repositories.js';
 import type { ApiKeyRepository } from './api-key-repository.js';
+import type { DeliveryAttemptRepository } from './delivery-attempt-repository.js';
 import type { DeliveryRepository } from './delivery-repository.js';
 import type { EndUserRepository } from './end-user-repository.js';
 import type { NotificationRepository } from './notification-repository.js';
@@ -29,6 +30,7 @@ import type { TemplateRepository } from './template-repository.js';
 export interface TransactionalRepositories {
   readonly notifications: NotificationRepository;
   readonly deliveries: DeliveryRepository;
+  readonly deliveryAttempts: DeliveryAttemptRepository;
   readonly organizations: OrganizationRepository;
   readonly members: MemberRepository;
   readonly refreshTokens: RefreshTokenRepository;

@@ -15,6 +15,7 @@ import {
   type TemplateRepository,
   type TemplateVersion,
   TemplateVersionConflictError,
+  type TemplateWithVersion,
   toOrganizationId,
   toTemplateId,
   toTemplateVersionId,
@@ -94,6 +95,40 @@ export class PrismaTemplateRepository implements TemplateRepository {
       where: { organizationId_id: { organizationId, id } },
     });
     return row === null ? undefined : toTemplate(row);
+  }
+
+  /**
+   * Two indexed queries: the event's templates (unique (organization_id, key, channel)), then
+   * exactly their current versions (unique (organization_id, template_id, version)). Prisma
+   * cannot filter a relation by another column of the parent row ("version = current_version"),
+   * and loading every version only to keep one each would read a template's whole history.
+   *
+   * Between the two queries another request may save version N+1. That is harmless: version N
+   * still exists (versions are immutable) and is what this send uses. A template deleted in
+   * between has no version left and is simply skipped.
+   */
+  async findCurrentForEvent(
+    organizationId: OrganizationId,
+    key: string,
+  ): Promise<TemplateWithVersion[]> {
+    const templates = await this.db.template.findMany({
+      where: { organizationId, key },
+      orderBy: { channel: 'asc' },
+    });
+    if (templates.length === 0) return [];
+    const versions = await this.db.templateVersion.findMany({
+      where: {
+        organizationId,
+        OR: templates.map((row) => ({ templateId: row.id, version: row.currentVersion })),
+      },
+    });
+    const byTemplate = new Map(versions.map((row) => [row.templateId, row]));
+    return templates.flatMap((row) => {
+      const version = byTemplate.get(row.id);
+      return version === undefined
+        ? []
+        : [{ template: toTemplate(row), version: toTemplateVersion(version) }];
+    });
   }
 
   async list(organizationId: OrganizationId): Promise<Template[]> {

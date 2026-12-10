@@ -25,6 +25,7 @@ import {
   PrismaOrganizationRepository,
 } from './prisma-account.repositories.js';
 import { PrismaApiKeyRepository } from './prisma-api-key.repository.js';
+import { PrismaDeliveryAttemptRepository } from './prisma-delivery-attempt.repository.js';
 import { PrismaDeliveryRepository } from './prisma-delivery.repository.js';
 import { PrismaEndUserRepository } from './prisma-end-user.repository.js';
 import { PrismaNotificationRepository } from './prisma-notification.repository.js';
@@ -41,6 +42,7 @@ export class PrismaUnitOfWork implements UnitOfWork {
       work({
         notifications: new PrismaNotificationRepository(tx),
         deliveries: new PrismaDeliveryRepository(tx),
+        deliveryAttempts: new PrismaDeliveryAttemptRepository(tx),
         organizations: new PrismaOrganizationRepository(tx),
         members: new PrismaMemberRepository(tx),
         refreshTokens: new PrismaRefreshTokenRepository(tx),

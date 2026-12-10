@@ -182,6 +182,21 @@ export class Delivery {
     });
   }
 
+  /**
+   * Records which provider is sending this delivery (deliveries.provider), so the dashboard and
+   * support can see who was asked. Only while PROCESSING: that is the moment a provider is
+   * chosen, and a provider on a delivery that never reached one would be a lie. Not a status
+   * change, so no event: the attempt row (delivery_attempts.provider) is the provider's record.
+   */
+  assignProvider(provider: string): void {
+    if (this.#state.status !== DeliveryStatus.PROCESSING) {
+      throw new Error(
+        `A provider can only be assigned while PROCESSING, not ${this.#state.status}`,
+      );
+    }
+    this.#state = { ...this.#state, provider };
+  }
+
   /** null means the delivery has never been saved, so saving it is an insert. */
   get savedVersion(): number | null {
     return this.#savedVersion;

@@ -6,7 +6,7 @@
  * from another tenant finds nothing.
  */
 import type { OrganizationId, TemplateId } from '../shared/ids.js';
-import type { Template, TemplateVersion } from '../template/template.js';
+import type { Template, TemplateVersion, TemplateWithVersion } from '../template/template.js';
 
 export type TemplateRemoval = 'deleted' | 'notFound';
 
@@ -29,6 +29,13 @@ export interface TemplateRepository {
   addVersion(version: TemplateVersion): Promise<void>;
 
   findById(organizationId: OrganizationId, id: TemplateId): Promise<Template | undefined>;
+
+  /**
+   * The organization's templates for one event (key), each with its CURRENT version, ordered by
+   * channel. At most one per channel (unique key + channel). Empty if the event has none.
+   * Used by a send: the version read here is the one the delivery records and renders.
+   */
+  findCurrentForEvent(organizationId: OrganizationId, key: string): Promise<TemplateWithVersion[]>;
 
   /** All of the organization's templates, by key, then channel. */
   list(organizationId: OrganizationId): Promise<Template[]>;

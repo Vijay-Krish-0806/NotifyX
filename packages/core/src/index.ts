@@ -12,6 +12,7 @@ export { type EmailAddress, normalizeEmail } from './account/email-address.js';
 export { type OwnedRefreshToken, type RefreshToken } from './account/refresh-token.js';
 export { type ApiKey } from './api-key/api-key.js';
 export { Channel } from './delivery/channel.js';
+export { type AttemptOutcome, type DeliveryAttempt } from './delivery/delivery-attempt.js';
 export {
   Delivery,
   type DeliveryEvent,
@@ -29,11 +30,23 @@ export { EndUserHasNotificationsError } from './end-user/end-user-errors.js';
 export { DomainError } from './errors/domain-error.js';
 export { type IdempotencyRecord, type Notification } from './notification/notification.js';
 export {
+  NoTemplatesForEventError,
+  UnknownRecipientError,
+} from './notification/notification-errors.js';
+export {
+  type DeliveryOutcome,
+  SendNotification,
+  type SendNotificationCommand,
+  type SendNotificationDependencies,
+  type SendNotificationResult,
+} from './notification/send-notification.js';
+export {
   type MemberRepository,
   type OrganizationRepository,
 } from './ports/account-repositories.js';
 export { type ApiKeyRepository, type ApiKeyRevocation } from './ports/api-key-repository.js';
 export { type Clock } from './ports/clock.js';
+export { type DeliveryAttemptRepository } from './ports/delivery-attempt-repository.js';
 export { type DeliveryRepository } from './ports/delivery-repository.js';
 export {
   type EndUserRemoval,
@@ -66,6 +79,7 @@ export { type TemplateRemoval, type TemplateRepository } from './ports/template-
 export { type TransactionalRepositories, type UnitOfWork } from './ports/unit-of-work.js';
 export {
   type ApiKeyId,
+  type DeliveryAttemptId,
   type DeliveryEventId,
   type DeliveryId,
   type EndUserId,
@@ -77,6 +91,7 @@ export {
   type TemplateId,
   type TemplateVersionId,
   toApiKeyId,
+  toDeliveryAttemptId,
   toDeliveryEventId,
   toDeliveryId,
   toEndUserId,

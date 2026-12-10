@@ -67,6 +67,8 @@ export class InMemoryUnitOfWork implements UnitOfWork {
         findById: unsupported('notifications'),
       },
       deliveries: { save: unsupported('deliveries'), findById: unsupported('deliveries') },
+      // Sending arrives in the API in M4 step 4b.
+      deliveryAttempts: { add: unsupported('deliveryAttempts') },
       endUsers: this.endUserRepository,
       templates: this.templateRepository,
     });
@@ -189,6 +191,7 @@ export class InMemoryUnitOfWork implements UnitOfWork {
   };
 
   private readonly templateRepository: TemplateRepository = {
+    findCurrentForEvent: unsupported('templates.findCurrentForEvent'),
     add: (template, version) => {
       // The real unique key: (organization, key, channel).
       const taken = [...this.templates.values()].some(
