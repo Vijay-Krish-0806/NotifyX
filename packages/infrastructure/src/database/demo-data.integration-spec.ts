@@ -95,7 +95,21 @@ describe('seedDemoProviderConfigs', () => {
     });
   });
 
-  it('can run again: still one row, new bytes, same settings', async () => {
+  it("stores Acme's mock SMS settings as Acme's sms row", async () => {
+    const prisma = await openTestDatabase();
+    await seedDemoData(prisma);
+
+    await seedDemoProviderConfigs(prisma, cipher);
+
+    const row = await prisma.providerConfig.findUniqueOrThrow({
+      where: { id: DEMO_IDS.acmeSmsProvider },
+    });
+    const acmeSms = { organizationId: DEMO_IDS.acme, channel: Channel.SMS, type: 'mock_sms' };
+    expect(row).toMatchObject({ ...acmeSms, priority: 1, enabled: true });
+    expect(cipher.decrypt(row.configEncrypted, acmeSms)).toEqual({ from: '+15550109999' });
+  });
+
+  it('can run again: still two rows, new bytes, same settings', async () => {
     const prisma = await openTestDatabase();
     await seedDemoData(prisma);
     await seedDemoProviderConfigs(prisma, cipher);
@@ -108,7 +122,7 @@ describe('seedDemoProviderConfigs', () => {
     const after = await prisma.providerConfig.findUniqueOrThrow({
       where: { id: DEMO_IDS.acmeEmailProvider },
     });
-    expect(await prisma.providerConfig.count()).toBe(1);
+    expect(await prisma.providerConfig.count()).toBe(2);
     expect(after.configEncrypted).not.toEqual(before.configEncrypted);
     expect(cipher.decrypt(after.configEncrypted, acmeEmail)).toEqual(
       cipher.decrypt(before.configEncrypted, acmeEmail),

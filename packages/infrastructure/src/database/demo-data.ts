@@ -16,7 +16,7 @@
  * - notifications, deliveries and their events: a delivery's status may only come from the
  *   state machine (hard rule 5), so they are created by real sends, never inserted here.
  */
-import { Channel } from '@notifyx/core';
+import { Channel, type JsonObject } from '@notifyx/core';
 import type { ProviderConfigCipher } from '../crypto/provider-config-cipher.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 
@@ -33,6 +33,7 @@ export const DEMO_IDS = {
   orderShippedSms: '019ad000-0000-7000-8000-000000000a21',
   orderShippedSmsV1: '019ad000-0000-7000-8000-000000000a22',
   acmeEmailProvider: '019ad000-0000-7000-8000-000000000a31',
+  acmeSmsProvider: '019ad000-0000-7000-8000-000000000a32',
 } as const;
 
 export async function seedDemoData(prisma: PrismaClient): Promise<void> {
@@ -141,8 +142,10 @@ export async function seedDemoData(prisma: PrismaClient): Promise<void> {
 }
 
 /**
- * Acme's email provider: the local Mailpit (no login, no TLS). Not a secret, but stored
- * encrypted like every config, so there is one way to read a provider_configs row, not two.
+ * Acme's providers: email through the local Mailpit (no login, no TLS), and SMS through the mock
+ * provider (providers/mock-providers.ts; its magic numbers make failures easy to demo). Neither
+ * holds a secret, but both are stored encrypted like every config, so there is one way to read a
+ * provider_configs row, not two.
  * Globex gets none on purpose: it is the tenant whose sends fail with no_provider_configured.
  *
  * Re-encrypted on every run (a new random IV each time), so the stored bytes change while the
@@ -152,25 +155,42 @@ export async function seedDemoProviderConfigs(
   prisma: PrismaClient,
   cipher: ProviderConfigCipher,
 ): Promise<void> {
-  const row = {
-    id: DEMO_IDS.acmeEmailProvider,
-    organizationId: DEMO_IDS.acme,
-    channel: Channel.EMAIL,
-    type: 'smtp',
-  };
-  const values = {
-    priority: 1,
-    enabled: true,
-    configEncrypted: cipher.encrypt(
-      { host: '127.0.0.1', port: 1025, secure: false, from: 'notifications@acme.example' },
-      row,
-    ),
-  };
-  await prisma.providerConfig.upsert({
-    where: { id: row.id },
-    create: { ...row, ...values },
-    // The row's identity (tenant, channel, type) is what the blob is bound to, so only the
-    // values are reset; a row never changes tenant.
-    update: values,
-  });
+  const configs: {
+    row: { id: string; organizationId: string; channel: Channel; type: string };
+    settings: JsonObject;
+  }[] = [
+    {
+      row: {
+        id: DEMO_IDS.acmeEmailProvider,
+        organizationId: DEMO_IDS.acme,
+        channel: Channel.EMAIL,
+        type: 'smtp',
+      },
+      settings: {
+        host: '127.0.0.1',
+        port: 1025,
+        secure: false,
+        from: 'notifications@acme.example',
+      },
+    },
+    {
+      row: {
+        id: DEMO_IDS.acmeSmsProvider,
+        organizationId: DEMO_IDS.acme,
+        channel: Channel.SMS,
+        type: 'mock_sms',
+      },
+      settings: { from: '+15550109999' },
+    },
+  ];
+  for (const { row, settings } of configs) {
+    const values = { priority: 1, enabled: true, configEncrypted: cipher.encrypt(settings, row) };
+    await prisma.providerConfig.upsert({
+      where: { id: row.id },
+      create: { ...row, ...values },
+      // The row's identity (tenant, channel, type) is what the blob is bound to, so only the
+      // values are reset; a row never changes tenant.
+      update: values,
+    });
+  }
 }

@@ -10,6 +10,10 @@ export {
   OWASP_MINIMUM_COST,
 } from './argon2id-password-hasher.js';
 export { CONNECT_TIMEOUT_MS } from './connection-timeouts.js';
+export {
+  PROVIDER_CONFIG_KEY_VERSION,
+  ProviderConfigCipher,
+} from './crypto/provider-config-cipher.js';
 export { createPrismaClient } from './database/prisma-client.js';
 // The repositories are deliberately not exported: they are reachable only through the Unit of
 // Work, so every write runs inside a transaction (see prisma-unit-of-work.ts).
@@ -26,8 +30,15 @@ export {
 } from './port-tokens.js';
 export { PostgresClient } from './postgres.client.js';
 export { RedisClient } from './redis.client.js';
-export { databaseUrlSetting, kafkaBrokersSetting, redisUrlSetting } from './settings.js';
+export {
+  databaseUrlSetting,
+  kafkaBrokersSetting,
+  providerConfigKeySetting,
+  redisUrlSetting,
+} from './settings.js';
 export { SystemClock } from './system-clock.js';
+export { MOCK_PUSH_RECIPIENTS, MOCK_SMS_RECIPIENTS } from './providers/mock-providers.js';
+export { PrismaProviderResolver } from './providers/prisma-provider-resolver.js';
 export { SmtpEmailProvider, type SmtpSettings } from './providers/smtp-email-provider.js';
 export { MustacheTemplateRenderer } from './templating/mustache-template-renderer.js';
 export { UuidV7IdGenerator } from './uuid-v7-id-generator.js';

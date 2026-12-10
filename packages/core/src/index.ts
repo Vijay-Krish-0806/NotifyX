@@ -50,6 +50,11 @@ export {
 } from './ports/notification-provider.js';
 export { type NotificationRepository } from './ports/notification-repository.js';
 export { type PasswordHasher } from './ports/password-hasher.js';
+export {
+  type ProviderResolution,
+  ProviderResolutionCode,
+  type ProviderResolver,
+} from './ports/provider-resolver.js';
 export { type RefreshTokenRepository } from './ports/refresh-token-repository.js';
 export {
   type RenderedText,

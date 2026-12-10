@@ -47,7 +47,7 @@ async function seed(): Promise<void> {
       }),
     );
     console.log(
-      'Seeded: 2 organizations, 3 end users, 2 templates with 1 version each, 1 provider config.',
+      'Seeded: 2 organizations, 3 end users, 2 templates with 1 version each, 2 provider configs.',
     );
   } finally {
     // Close the pool, or Node keeps running with idle connections open.
