@@ -231,6 +231,49 @@ const ROUTES: Record<string, Route> = {
     },
   },
 
+  // A send reads two tenant-owned things, the person (`to`) and the event's templates, so each
+  // gets its own attempt: Globex's person with Acme's event, then Acme's person with Globex's
+  // event. Each must be "not found", exactly as for a name that exists nowhere.
+  'POST /v1/notifications': {
+    kind: 'tenant',
+    isolation: async ({ http, acme, globex }) => {
+      await putEndUser(http, globex, 'iso-send-globex', 'hank@globex.example');
+      await putEndUser(http, acme, 'iso-send-acme', 'wile@acme.example');
+      await createTemplate(http, acme, 'iso-send-acme-event');
+      await createTemplate(http, globex, 'iso-send-globex-event');
+      const { query, header } = spoof(globex);
+      const send = (body: object) =>
+        http()
+          .post('/v1/notifications')
+          .query(query)
+          .set('X-Organization-Id', header)
+          .set('Authorization', acme.apiKey)
+          .send(body);
+
+      const toGlobexPerson = await send({
+        to: 'iso-send-globex',
+        event: 'iso-send-acme-event',
+        payload: { name: 'Hank' },
+      });
+      const withGlobexEvent = await send({
+        to: 'iso-send-acme',
+        event: 'iso-send-globex-event',
+        payload: { name: 'Wile' },
+      });
+
+      expect(toGlobexPerson.status).toBe(400);
+      expect(toGlobexPerson.body).toMatchObject({ code: 'notification.unknown_recipient' });
+      expect(withGlobexEvent.status).toBe(400);
+      expect(withGlobexEvent.body).toMatchObject({ code: 'notification.no_templates' });
+      // Nothing was stored for Globex: its person can still be deleted (no notification points
+      // at them; one would make this a 409).
+      const removal = await http()
+        .delete('/v1/end-users/iso-send-globex')
+        .set('Authorization', globex.apiKey);
+      expect(removal.status).toBe(204);
+    },
+  },
+
   // Templates are addressed by our UUID. Each case first gives Globex a template, then Acme
   // uses Globex's REAL id: the strongest form of guessing.
   'POST /console/templates': {

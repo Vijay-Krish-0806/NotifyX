@@ -3,18 +3,22 @@
  * (`pnpm test` runs without Docker).
  *
  * It copies the rules the API relies on (a taken email throws EmailAlreadyRegisteredError; a
- * token is revoked only if still active; API keys, end users and templates are filtered by
- * organization; an end user with notifications or a used template cannot be deleted; a template
- * version is added only on top of the current one), but NOT
+ * token is revoked only if still active; every lookup is filtered by organization; an end user
+ * with notifications or a used template cannot be deleted; a template version is added only on
+ * top of the current one; a delivery is saved only from the version it was read at), but NOT
  * transactions or concurrency: a write before a throw stays written, and nothing runs in
  * parallel. Atomicity and the real constraints are proven against Postgres in
  * packages/infrastructure's integration tests.
- *
- * Only the account, API key, end-user and template repositories are implemented; the others reject so that a
- * test that starts using them fails loudly instead of silently storing nothing.
  */
 import {
   type ApiKey,
+  Channel,
+  Delivery,
+  type DeliveryAttempt,
+  DeliveryConcurrentUpdateError,
+  type DeliveryEvent,
+  type DeliveryId,
+  type DeliverySnapshot,
   type ApiKeyRepository,
   EmailAlreadyRegisteredError,
   type EmailAddress,
@@ -24,6 +28,8 @@ import {
   type EndUserRepository,
   type Member,
   type MemberRepository,
+  type Notification,
+  type NotificationId,
   type Organization,
   type OrganizationRepository,
   type RefreshToken,
@@ -35,6 +41,9 @@ import {
   type TemplateRepository,
   type TemplateVersion,
   TemplateVersionConflictError,
+  type DeliveryAttemptRepository,
+  type DeliveryRepository,
+  type NotificationRepository,
   type TransactionalRepositories,
   type UnitOfWork,
 } from '@notifyx/core';
@@ -55,6 +64,12 @@ export class InMemoryUnitOfWork implements UnitOfWork {
   readonly templateVersions: TemplateVersion[] = [];
   /** Templates that deliveries were rendered with: stands in for the FK that blocks a delete. */
   readonly templatesInUse = new Set<TemplateId>();
+  readonly notifications = new Map<NotificationId, Notification>();
+  /** Each delivery as last saved, with the version a save must start from. */
+  readonly deliveries = new Map<DeliveryId, { snapshot: DeliverySnapshot; version: number }>();
+  /** The timeline: every event any save wrote, in order. */
+  readonly deliveryEvents: DeliveryEvent[] = [];
+  readonly deliveryAttempts: DeliveryAttempt[] = [];
 
   run<Result>(work: (repositories: TransactionalRepositories) => Promise<Result>): Promise<Result> {
     return work({
@@ -62,13 +77,9 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       members: this.memberRepository,
       refreshTokens: this.refreshTokenRepository,
       apiKeys: this.apiKeyRepository,
-      notifications: {
-        add: unsupported('notifications'),
-        findById: unsupported('notifications'),
-      },
-      deliveries: { save: unsupported('deliveries'), findById: unsupported('deliveries') },
-      // Sending arrives in the API in M4 step 4b.
-      deliveryAttempts: { add: unsupported('deliveryAttempts') },
+      notifications: this.notificationRepository,
+      deliveries: this.deliveryRepository,
+      deliveryAttempts: this.deliveryAttemptRepository,
       endUsers: this.endUserRepository,
       templates: this.templateRepository,
     });
@@ -191,7 +202,21 @@ export class InMemoryUnitOfWork implements UnitOfWork {
   };
 
   private readonly templateRepository: TemplateRepository = {
-    findCurrentForEvent: unsupported('templates.findCurrentForEvent'),
+    findCurrentForEvent: (organizationId, key) =>
+      Promise.resolve(
+        [...this.templates.values()]
+          .filter((template) => template.organizationId === organizationId && template.key === key)
+          // Postgres sorts an enum by its declared order (email, sms, push, in_app), not
+          // alphabetically; the response lists deliveries in this order.
+          .sort((a, b) => CHANNEL_ORDER.indexOf(a.channel) - CHANNEL_ORDER.indexOf(b.channel))
+          .flatMap((template) => {
+            const version = this.templateVersions.find(
+              (stored) =>
+                stored.templateId === template.id && stored.version === template.currentVersion,
+            );
+            return version === undefined ? [] : [{ template, version }];
+          }),
+      ),
     add: (template, version) => {
       // The real unique key: (organization, key, channel).
       const taken = [...this.templates.values()].some(
@@ -256,6 +281,60 @@ export class InMemoryUnitOfWork implements UnitOfWork {
     },
   };
 
+  private readonly notificationRepository: NotificationRepository = {
+    add: (notification) => {
+      this.notifications.set(notification.id, notification);
+      // The FK notifications -> end_users (RESTRICT): this person can no longer be deleted.
+      this.endUsersWithNotifications.add(notification.endUserId);
+      return Promise.resolve();
+    },
+    findById: (organizationId, id) => {
+      const notification = this.notifications.get(id);
+      return Promise.resolve(
+        notification?.organizationId === organizationId ? notification : undefined,
+      );
+    },
+  };
+
+  private readonly deliveryRepository: DeliveryRepository = {
+    save: (delivery) => {
+      const snapshot = delivery.snapshot();
+      const stored = this.deliveries.get(snapshot.id);
+      // The real adapter's version check: insert when never saved, otherwise update only the
+      // version it was read at.
+      const expected = delivery.savedVersion;
+      if (
+        (expected === null) !== (stored === undefined) ||
+        (stored && stored.version !== expected)
+      ) {
+        return Promise.reject(new DeliveryConcurrentUpdateError(snapshot.id, expected ?? 0));
+      }
+      const version = (expected ?? 0) + 1;
+      this.deliveries.set(snapshot.id, { snapshot, version });
+      this.deliveryEvents.push(...delivery.unsavedEvents);
+      // The FK deliveries -> template_versions: the template can no longer be deleted.
+      const rendered = this.templateVersions.find((v) => v.id === snapshot.templateVersionId);
+      if (rendered !== undefined) this.templatesInUse.add(rendered.templateId);
+      delivery.markSaved(version);
+      return Promise.resolve();
+    },
+    findById: (organizationId, id) => {
+      const stored = this.deliveries.get(id);
+      return Promise.resolve(
+        stored?.snapshot.organizationId === organizationId
+          ? Delivery.restore(stored.snapshot, stored.version)
+          : undefined,
+      );
+    },
+  };
+
+  private readonly deliveryAttemptRepository: DeliveryAttemptRepository = {
+    add: (attempt) => {
+      this.deliveryAttempts.push(attempt);
+      return Promise.resolve();
+    },
+  };
+
   /** The tenant filter, as in the real adapter: another organization's template is not found. */
   private ownTemplate(organizationId: string, id: TemplateId): Template | undefined {
     const template = this.templates.get(id);
@@ -263,12 +342,10 @@ export class InMemoryUnitOfWork implements UnitOfWork {
   }
 }
 
+/** The channel enum's declared order, which is how Postgres sorts it. */
+const CHANNEL_ORDER: readonly string[] = Object.values(Channel);
+
 /** The organization is part of the key, as in the real unique index: tenants never collide. */
 function endUserKey(organizationId: string, externalId: string): string {
   return `${organizationId} ${externalId}`;
-}
-
-function unsupported(repository: string): () => Promise<never> {
-  return () =>
-    Promise.reject(new Error(`InMemoryUnitOfWork does not implement the ${repository} repository`));
 }

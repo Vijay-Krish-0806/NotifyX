@@ -11,6 +11,8 @@ export {
   type PutEndUserBody,
   putEndUserBodySchema,
 } from './end-users.js';
+export { type SendNotificationBody, sendNotificationBodySchema } from './notifications.js';
+export { PAYLOAD_MAX_DEPTH, templatePayloadSchema } from './payload.js';
 export {
   channelSchema,
   type CreateTemplateBody,

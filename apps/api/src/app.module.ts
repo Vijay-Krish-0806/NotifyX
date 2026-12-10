@@ -10,6 +10,7 @@ import { GatewayModule } from './gateway/gateway.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ProblemDetailsFilter } from './http/problem-details.filter.js';
 import { buildLoggerParams } from './logging/logger-params.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { TemplatesModule } from './templates/templates.module.js';
 
 // Shows up in broker logs and metrics, so you can tell the API's connections from the worker's.
@@ -49,6 +50,8 @@ export class AppModule {
           postgres: { url: config.database.url },
           redis: { url: config.redis.url },
           kafka: { brokers: config.kafka.brokers, clientId: KAFKA_CLIENT_ID },
+          // The API sends (synchronously, M4), so it holds the key to tenants' credentials.
+          providerConfigs: { key: config.providers.configKey },
         }),
 
         // Authentication for every route: see gateway/auth.guard.ts.
@@ -58,6 +61,7 @@ export class AppModule {
         AccountModule,
         EndUsersModule,
         TemplatesModule,
+        NotificationsModule,
       ],
       providers: [
         // APP_FILTER (rather than app.useGlobalFilters in main.ts) so Nest creates the filter

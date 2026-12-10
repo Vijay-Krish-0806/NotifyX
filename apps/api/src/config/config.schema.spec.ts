@@ -10,6 +10,8 @@ const REQUIRED_ENV = {
   KAFKA_BROKERS: '127.0.0.1:9094',
   DASHBOARD_ORIGIN: 'http://127.0.0.1:3001',
   JWT_SECRET: 'a-test-secret-of-at-least-32-bytes',
+  // base64 of 32 bytes 0..31: a test-only key.
+  PROVIDER_CONFIG_KEY: Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString('base64'),
 } as const;
 
 describe('parseConfig', () => {
@@ -31,6 +33,9 @@ describe('parseConfig', () => {
           jwtSecret: REQUIRED_ENV.JWT_SECRET,
           accessTokenTtlSeconds: 900,
           refreshTokenTtlDays: 30,
+        },
+        providers: {
+          configKey: new Uint8Array(Buffer.from(REQUIRED_ENV.PROVIDER_CONFIG_KEY, 'base64')),
         },
       },
     });
@@ -56,6 +61,7 @@ describe('parseConfig', () => {
     'KAFKA_BROKERS',
     'DASHBOARD_ORIGIN',
     'JWT_SECRET',
+    'PROVIDER_CONFIG_KEY',
   ] as const)('reports a missing %s by name', (name) => {
     // Copy every variable except `name`.
     const environment = Object.fromEntries(
@@ -141,15 +147,26 @@ describe('parseConfig', () => {
   it('reports every invalid variable at once, not just the first', () => {
     const result = parseConfig({ API_PORT: 'abc', LOG_LEVEL: 'loud' });
 
-    // NODE_ENV, DATABASE_URL, REDIS_URL, KAFKA_BROKERS, DASHBOARD_ORIGIN and JWT_SECRET
-    // missing; API_PORT and LOG_LEVEL invalid.
-    expect(!result.success && result.issues.length).toBe(8);
+    // NODE_ENV, DATABASE_URL, REDIS_URL, KAFKA_BROKERS, DASHBOARD_ORIGIN, JWT_SECRET and
+    // PROVIDER_CONFIG_KEY missing; API_PORT and LOG_LEVEL invalid.
+    expect(!result.success && result.issues.length).toBe(9);
   });
 
   it('never echoes the rejected value in an issue', () => {
     const result = parseConfig({ ...REQUIRED_ENV, LOG_LEVEL: 'super-secret-value' });
 
     expect(!result.success && result.issues.join('\n')).not.toContain('super-secret-value');
+  });
+
+  it('rejects a PROVIDER_CONFIG_KEY that is not 32 bytes, without echoing it', () => {
+    const shortKey = Buffer.alloc(16, 7).toString('base64');
+
+    const result = parseConfig({ ...REQUIRED_ENV, PROVIDER_CONFIG_KEY: shortKey });
+
+    expect(!result.success && result.issues).toEqual([
+      expect.stringMatching(/^PROVIDER_CONFIG_KEY: /),
+    ]);
+    expect(!result.success && result.issues.join('\n')).not.toContain(shortKey);
   });
 
   it('never echoes a password from a rejected DATABASE_URL', () => {

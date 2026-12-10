@@ -17,7 +17,12 @@
  *
  * Nothing else in the codebase reads process.env. Everyone else receives the typed AppConfig.
  */
-import { databaseUrlSetting, kafkaBrokersSetting, redisUrlSetting } from '@notifyx/infrastructure';
+import {
+  databaseUrlSetting,
+  kafkaBrokersSetting,
+  providerConfigKeySetting,
+  redisUrlSetting,
+} from '@notifyx/infrastructure';
 import { z } from 'zod';
 
 // `as const` keeps these as literal types ('development' | 'test' | ...), not plain string[],
@@ -120,6 +125,12 @@ const environmentSchema = z.object({
     .max(MAX_REFRESH_TOKEN_TTL_DAYS)
     .default(DEFAULT_REFRESH_TOKEN_TTL_DAYS),
 
+  // Decrypts tenants' provider credentials (SMTP passwords, SMS API keys) for each send. Required,
+  // no default, for the same reasons as JWT_SECRET: a default would be a key everyone who read
+  // this repo knows. The rules (base64 of exactly 32 bytes) live in @notifyx/infrastructure,
+  // shared with the seed that encrypts with it.
+  PROVIDER_CONFIG_KEY: providerConfigKeySetting,
+
   // How long the API keeps answering after SIGTERM while readiness already reports
   // "shutting down". Load balancers poll readiness, so they need a few seconds to notice and
   // stop sending traffic. Closing immediately would cut off requests still on their way.
@@ -152,6 +163,10 @@ export interface AppConfig {
     readonly jwtSecret: string;
     readonly accessTokenTtlSeconds: number;
     readonly refreshTokenTtlDays: number;
+  };
+  readonly providers: {
+    /** The 32-byte AES-256 key for provider_configs. A secret: never log the config whole. */
+    readonly configKey: Uint8Array;
   };
 }
 
@@ -206,6 +221,9 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ConfigParseResult {
         accessTokenTtlSeconds: values.ACCESS_TOKEN_TTL_SECONDS,
         refreshTokenTtlDays: values.REFRESH_TOKEN_TTL_DAYS,
       }),
+      // The object is frozen, the key bytes are not: Object.freeze throws a TypeError on a
+      // non-empty Uint8Array ("Cannot freeze array buffer views with elements").
+      providers: Object.freeze({ configKey: values.PROVIDER_CONFIG_KEY }),
     }),
   };
 }

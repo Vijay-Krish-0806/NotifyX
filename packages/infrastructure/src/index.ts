@@ -25,6 +25,7 @@ export {
   CLOCK,
   ID_GENERATOR,
   PASSWORD_HASHER,
+  PROVIDER_RESOLVER,
   TEMPLATE_RENDERER,
   UNIT_OF_WORK,
 } from './port-tokens.js';

@@ -34,4 +34,10 @@ export const DOMAIN_ERROR_STATUSES: Readonly<Record<string, number>> = {
   // Preview text that renders to more than the limit. At send time (step 4) the same error will
   // fail the delivery for good: retrying renders the same text again.
   'template.output_too_large': 400,
+  // POST /v1/notifications whose `to` names no end user of this organization (another tenant's
+  // included: they are indistinguishable). 400, not 404: the URL exists; a field of the body is
+  // what the caller must fix (create the person with PUT /v1/end-users/{externalId} first).
+  'notification.unknown_recipient': 400,
+  // The event has no template on the requested channels: nothing to send, nothing stored.
+  'notification.no_templates': 400,
 };

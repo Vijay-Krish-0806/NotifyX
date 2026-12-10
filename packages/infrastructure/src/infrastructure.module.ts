@@ -1,5 +1,9 @@
 import { type DynamicModule, Module, type Provider, type Type } from '@nestjs/common';
 import { Argon2idPasswordHasher } from './argon2id-password-hasher.js';
+import {
+  PROVIDER_CONFIG_KEY_VERSION,
+  ProviderConfigCipher,
+} from './crypto/provider-config-cipher.js';
 import { PrismaDatabase } from './database/prisma-database.js';
 import { PrismaUnitOfWork } from './database/prisma-unit-of-work.js';
 import { INFRASTRUCTURE_OPTIONS, type InfrastructureOptions } from './infrastructure-options.js';
@@ -8,10 +12,12 @@ import {
   CLOCK,
   ID_GENERATOR,
   PASSWORD_HASHER,
+  PROVIDER_RESOLVER,
   TEMPLATE_RENDERER,
   UNIT_OF_WORK,
 } from './port-tokens.js';
 import { PostgresClient } from './postgres.client.js';
+import { PrismaProviderResolver } from './providers/prisma-provider-resolver.js';
 import { RedisClient } from './redis.client.js';
 import { SystemClock } from './system-clock.js';
 import { MustacheTemplateRenderer } from './templating/mustache-template-renderer.js';
@@ -35,6 +41,11 @@ export class InfrastructureModule {
    * module a second time would create a second pool.
    */
   static forRoot(options: InfrastructureOptions): DynamicModule {
+    // The configs live in Postgres: a resolver without a database could only fail every send.
+    // Thrown at boot, where the wiring mistake is obvious, not on the first notification.
+    if (options.providerConfigs && !options.postgres) {
+      throw new Error('Infrastructure options: "providerConfigs" needs the "postgres" section');
+    }
     const clients: Type[] = [
       ...(options.postgres ? [PostgresClient, PrismaDatabase] : []),
       ...(options.redis ? [RedisClient] : []),
@@ -52,6 +63,7 @@ export class InfrastructureModule {
             },
           ]
         : []),
+      ...(options.providerConfigs ? [providerResolver(options.providerConfigs.key)] : []),
       { provide: PASSWORD_HASHER, useValue: new Argon2idPasswordHasher() },
       { provide: ID_GENERATOR, useValue: new UuidV7IdGenerator() },
       { provide: CLOCK, useValue: new SystemClock() },
@@ -67,6 +79,7 @@ export class InfrastructureModule {
       exports: [
         ...clients,
         ...(options.postgres ? [UNIT_OF_WORK] : []),
+        ...(options.providerConfigs ? [PROVIDER_RESOLVER] : []),
         PASSWORD_HASHER,
         ID_GENERATOR,
         CLOCK,
@@ -74,4 +87,18 @@ export class InfrastructureModule {
       ],
     };
   }
+}
+
+/**
+ * The ProviderResolver: reads a tenant's provider row, decrypts it with this key, builds the
+ * adapter. The key goes straight into the cipher and is never kept anywhere else, so no other
+ * provider in the container can read it, and nothing that logs the options can print it.
+ */
+function providerResolver(key: Uint8Array): Provider {
+  const cipher = new ProviderConfigCipher({ version: PROVIDER_CONFIG_KEY_VERSION, key });
+  return {
+    provide: PROVIDER_RESOLVER,
+    inject: [PrismaDatabase],
+    useFactory: (database: PrismaDatabase) => new PrismaProviderResolver(database.client, cipher),
+  };
 }

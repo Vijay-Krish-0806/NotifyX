@@ -11,6 +11,7 @@
  * template.subject_required or template.subject_not_allowed.
  */
 import { z } from 'zod';
+import { templatePayloadSchema } from './payload.js';
 
 const SLUG_MAX_LENGTH = 100;
 // RFC 5322 allows 998 characters per header line, but no inbox shows more than a few dozen.
@@ -97,13 +98,13 @@ export type CreateTemplateVersionBody = z.output<typeof createTemplateVersionBod
  * POST /console/templates/preview: render UNSAVED text with sample data, so the editor shows
  * the result while the author types, before anything is saved as a version.
  *
- * `payload` is the same JSON object a send will carry (step 4): { "name": "Asha", ... }.
- * Size is bounded by the API's 100 kB body limit.
+ * `payload` is the same JSON object a send carries: { "name": "Asha", ... }. Size is bounded by
+ * the API's 100 kB body limit, depth by templatePayloadSchema.
  */
 export const previewTemplateBodySchema = z.strictObject({
   channel: channelSchema,
   ...content,
-  payload: z.record(z.string(), z.json()).default({}),
+  payload: templatePayloadSchema,
 });
 
 export type PreviewTemplateBody = z.output<typeof previewTemplateBodySchema>;

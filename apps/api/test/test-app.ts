@@ -25,9 +25,11 @@ import {
   KafkaAdminClient,
   PASSWORD_HASHER,
   PostgresClient,
+  PROVIDER_RESOLVER,
   RedisClient,
   UNIT_OF_WORK,
 } from '@notifyx/infrastructure';
+import { FakeProviderResolver } from './fakes/fake-provider-resolver.js';
 import { InMemoryUnitOfWork } from './fakes/in-memory-unit-of-work.js';
 
 export const TEST_CONFIG: AppConfig = {
@@ -46,6 +48,9 @@ export const TEST_CONFIG: AppConfig = {
     accessTokenTtlSeconds: 900,
     refreshTokenTtlDays: 30,
   },
+  // A fixed test-only key (bytes 0..31). The in-memory app never decrypts (its resolver is a
+  // fake); the Postgres app does, but its tenants have no provider configs.
+  providers: { configKey: new Uint8Array(Array.from({ length: 32 }, (_, index) => index)) },
 };
 
 /** A stand-in for one client. Tests swap `ping` to make the dependency up, down or slow. */
@@ -60,6 +65,8 @@ export interface TestApp {
   readonly kafka: FakeDependency;
   /** The storage behind the app: tests can look at what was written. */
   readonly unitOfWork: InMemoryUnitOfWork;
+  /** Stands in for provider_configs and the real adapters: tests choose each channel's outcome. */
+  readonly providers: FakeProviderResolver;
 }
 
 const healthy = (): FakeDependency => ({ ping: () => Promise.resolve() });
@@ -82,6 +89,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const redis = healthy();
   const kafka = healthy();
   const unitOfWork = new InMemoryUnitOfWork();
+  const providers = new FakeProviderResolver();
   const config: AppConfig = {
     ...TEST_CONFIG,
     shutdown: { drainMs: options.shutdownDrainMs ?? TEST_CONFIG.shutdown.drainMs },
@@ -101,6 +109,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     // real database by accident.
     .overrideProvider(UNIT_OF_WORK)
     .useValue(unitOfWork)
+    // No SMTP server and no provider_configs table: the resolver is the seam.
+    .overrideProvider(PROVIDER_RESOLVER)
+    .useValue(providers)
     // Real argon2id at the smallest cost: the production cost adds ~30 ms per hash.
     .overrideProvider(PASSWORD_HASHER)
     .useValue(new Argon2idPasswordHasher({ memoryKib: 8, passes: 1, parallelism: 1 }));
@@ -115,7 +126,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   }
   const app = await startApp(await builder.compile(), config);
 
-  return { app, postgres, redis, kafka, unitOfWork };
+  return { app, postgres, redis, kafka, unitOfWork, providers };
 }
 
 /**

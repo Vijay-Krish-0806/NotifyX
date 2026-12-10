@@ -17,6 +17,15 @@ export interface InfrastructureOptions {
     /** Shows up in broker logs and metrics, so you can tell which process a connection is. */
     readonly clientId: string;
   };
+  /**
+   * Present only in a process that sends (the API in M4; the channel workers from M5/M6): it
+   * holds the key that decrypts tenants' provider credentials, and a process that never sends
+   * should never hold that key. Needs `postgres`, where the configs are stored.
+   */
+  readonly providerConfigs?: {
+    /** PROVIDER_CONFIG_KEY, already decoded and length-checked (providerConfigKeySetting). */
+    readonly key: Uint8Array;
+  };
 }
 
 /** Injection token for the options. A Symbol, because an interface does not exist at runtime. */
