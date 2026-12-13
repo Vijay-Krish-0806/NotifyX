@@ -21,6 +21,7 @@
     "@notifyx/contracts": "workspace:*",
     "@notifyx/core": "workspace:*",
     "@notifyx/infrastructure": "workspace:*",
+    "canonicalize": "5.1.0",
     "cookie": "2.0.2",
     "jose": "6.2.19",
     "nestjs-pino": "5.3.2",

@@ -336,6 +336,129 @@ describe('POST /v1/notifications', () => {
     });
   });
 
+  describe('Idempotency-Key: a retry gets the first answer, never a second send', () => {
+    const sendWithKey = (key: string | string[], body: unknown) =>
+      http()
+        .post('/v1/notifications')
+        .set('Authorization', apiKey)
+        // An array sends one header line per value: superagent passes it to Node's
+        // setHeader, which documents arrays. superagent's types only list a string.
+        .set('Idempotency-Key', key as string)
+        .send(body as object);
+
+    it('answers a repeat with the first notification, marked replayed, and sends once', async () => {
+      const body = { to: 'ravi', ...ORDER_SHIPPED };
+      const notificationsBefore = storage.notifications.size;
+
+      const first = await sendWithKey('retry-same-body', body);
+      const retry = await sendWithKey('retry-same-body', body);
+
+      expect(first.status).toBe(201);
+      expect(first.headers['idempotent-replayed']).toBeUndefined();
+      expect(retry.status).toBe(201);
+      expect(retry.headers['idempotent-replayed']).toBe('true');
+      expect(retry.body).toEqual(first.body);
+      expect(storage.notifications.size).toBe(notificationsBefore + 1);
+      // Two channels, one send each: the retry called no provider.
+      expect(providers.sent).toHaveLength(2);
+    });
+
+    it('replays a failed delivery as failed, with its error code: the retry sends nothing new', async () => {
+      const body = { to: 'mira', ...ORDER_SHIPPED, channels: ['sms'] };
+
+      const first = await sendWithKey('retry-failed', body);
+      const retry = await sendWithKey('retry-failed', body);
+
+      expect((first.body as NotificationBody).deliveries[0]).toMatchObject({
+        status: 'FAILED',
+        errorCode: 'missing_contact',
+      });
+      expect(retry.body).toEqual(first.body);
+    });
+
+    it('treats the same JSON with other key order and spacing as the same request', async () => {
+      const raw = (json: string) =>
+        http()
+          .post('/v1/notifications')
+          .set('Authorization', apiKey)
+          .set('Idempotency-Key', 'retry-reordered')
+          .set('Content-Type', 'application/json')
+          .send(json);
+
+      const first = await raw(
+        '{"to":"ravi","event":"order-shipped","payload":{"name":"Ravi","orderId":"42"}}',
+      );
+      const retry = await raw(
+        '{ "payload": { "orderId": "42", "name": "Ravi" },\n  "event": "order-shipped", "to": "ravi" }',
+      );
+
+      expect(retry.status).toBe(201);
+      expect(retry.headers['idempotent-replayed']).toBe('true');
+      expect((retry.body as NotificationBody).id).toBe((first.body as NotificationBody).id);
+    });
+
+    it('refuses the same key with a different body: 422, nothing stored or sent', async () => {
+      await sendWithKey('reused-key', { to: 'ravi', ...ORDER_SHIPPED }).expect(201);
+      const notificationsBefore = storage.notifications.size;
+      providers.reset();
+
+      const response = await sendWithKey('reused-key', { to: 'mira', ...ORDER_SHIPPED });
+
+      expect(response.status).toBe(422);
+      expect(response.headers['content-type']).toMatch(PROBLEM_JSON);
+      expect(response.body).toMatchObject({ code: 'idempotency.key_reused' });
+      expect(storage.notifications.size).toBe(notificationsBefore);
+      expect(providers.sent).toEqual([]);
+    });
+
+    it('keeps the key free after a refused request, so the corrected request is sent', async () => {
+      const refused = await sendWithKey('fix-then-retry', { to: 'nobody', ...ORDER_SHIPPED });
+      const corrected = await sendWithKey('fix-then-retry', { to: 'ravi', ...ORDER_SHIPPED });
+
+      expect(refused.status).toBe(400);
+      expect(corrected.status).toBe(201);
+      expect(corrected.headers['idempotent-replayed']).toBeUndefined();
+    });
+
+    it('stores a new notification for each send without a key', async () => {
+      const body = { to: 'ravi', ...ORDER_SHIPPED, channels: ['email'] };
+
+      const first = await send(body);
+      const second = await send(body);
+
+      expect((second.body as NotificationBody).id).not.toBe((first.body as NotificationBody).id);
+    });
+
+    it.each([
+      ['an empty key', ''],
+      ['a key of 256 characters', 'x'.repeat(256)],
+      ['two Idempotency-Key headers', ['a', 'b']],
+    ])('refuses %s with 400 idempotency.invalid_key, nothing stored', async (_case, key) => {
+      const notificationsBefore = storage.notifications.size;
+
+      const response = await sendWithKey(key, { to: 'ravi', ...ORDER_SHIPPED });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ code: 'idempotency.invalid_key' });
+      expect(storage.notifications.size).toBe(notificationsBefore);
+    });
+
+    it('answers 400, not 500, to a keyed body nested deep enough to overflow a recursive hash', async () => {
+      const depth = 40_000;
+      const deep = `${'['.repeat(depth)}1${']'.repeat(depth)}`;
+
+      const response = await http()
+        .post('/v1/notifications')
+        .set('Authorization', apiKey)
+        .set('Idempotency-Key', 'deep-body')
+        .set('Content-Type', 'application/json')
+        .send(`{"to":"ravi","event":"order-shipped","payload":{"deep":${deep}}}`);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ code: 'request.invalid_body' });
+    });
+  });
+
   it('keeps the recipient: an end user with notifications can no longer be deleted', async () => {
     await send({ to: 'mira', ...ORDER_SHIPPED, channels: ['email'] }).expect(201);
 

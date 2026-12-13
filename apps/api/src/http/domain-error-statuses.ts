@@ -40,4 +40,8 @@ export const DOMAIN_ERROR_STATUSES: Readonly<Record<string, number>> = {
   'notification.unknown_recipient': 400,
   // The event has no template on the requested channels: nothing to send, nothing stored.
   'notification.no_templates': 400,
+  // The Idempotency-Key was used before with a DIFFERENT body. 422, reserved for exactly this
+  // (plan 7.2; validation errors are 400), so a client can tell "fix your body" from "you
+  // reused a key" by status alone. Retrying cannot help; the client needs a new key.
+  'idempotency.key_reused': 422,
 };

@@ -271,6 +271,32 @@ const ROUTES: Record<string, Route> = {
         .delete('/v1/end-users/iso-send-globex')
         .set('Authorization', globex.apiKey);
       expect(removal.status).toBe(204);
+
+      // Idempotency keys are per tenant: Globex used this key first, with another body. If the
+      // key lookup forgot the organization, Acme would get 422 (fingerprints differ) or, worse,
+      // Globex's notification replayed. Each tenant must get its own, fresh one.
+      await putEndUser(http, globex, 'iso-send-globex-keyed', 'hank@globex.example');
+      const sendWithKey = (tenant: Tenant, body: object) =>
+        http()
+          .post('/v1/notifications')
+          .set('Authorization', tenant.apiKey)
+          .set('Idempotency-Key', 'iso-shared-key')
+          .send(body);
+      const globexSend = await sendWithKey(globex, {
+        to: 'iso-send-globex-keyed',
+        event: 'iso-send-globex-event',
+        payload: { name: 'Hank' },
+      });
+      const acmeSend = await sendWithKey(acme, {
+        to: 'iso-send-acme',
+        event: 'iso-send-acme-event',
+        payload: { name: 'Wile' },
+      });
+
+      expect(globexSend.status).toBe(201);
+      expect(acmeSend.status).toBe(201);
+      expect(acmeSend.headers['idempotent-replayed']).toBeUndefined();
+      expect((acmeSend.body as { id: string }).id).not.toBe((globexSend.body as { id: string }).id);
     },
   },
 
