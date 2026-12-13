@@ -11,6 +11,7 @@
 import {
   type JsonObject,
   type Notification,
+  type NotificationAddResult,
   type NotificationId,
   type NotificationRepository,
   type OrganizationId,
@@ -23,22 +24,44 @@ import type { Notification as NotificationRow, Prisma } from '../generated/prism
 export class PrismaNotificationRepository implements NotificationRepository {
   constructor(private readonly db: Prisma.TransactionClient) {}
 
-  async add(notification: Notification): Promise<void> {
-    await this.db.notification.create({
-      data: {
-        id: notification.id,
-        organizationId: notification.organizationId,
-        endUserId: notification.endUserId,
-        event: notification.event,
-        payload: notification.payload,
-        category: notification.category,
-        critical: notification.critical,
-        idempotencyKey: notification.idempotency?.key ?? null,
-        requestFingerprint: notification.idempotency?.requestFingerprint ?? null,
-        scheduledAt: notification.scheduledAt,
-        createdAt: notification.createdAt,
-      },
+  /**
+   * Without a key: a plain INSERT, so any failure (a duplicate id, a broken foreign key) throws.
+   *
+   * With a key: INSERT ... ON CONFLICT DO NOTHING RETURNING (createManyAndReturn with
+   * skipDuplicates), the same move as the end-user upsert. If another transaction is inserting
+   * the same (organization_id, idempotency_key) right now, Postgres makes this statement WAIT
+   * for it, then either inserts (the other rolled back) or returns no row (it committed). The
+   * statement itself never fails, so the transaction stays usable for reading the winner.
+   *
+   * The catch: ON CONFLICT without a target skips a clash on ANY unique constraint, the primary
+   * key included. A clash on the id would need two equal UUIDv7s; the use case would then find
+   * no winner by key and throw, so even that does not pass silently.
+   */
+  async add(notification: Notification): Promise<NotificationAddResult> {
+    const data = toRow(notification);
+    if (notification.idempotency === null) {
+      await this.db.notification.create({ data });
+      return 'added';
+    }
+    const inserted = await this.db.notification.createManyAndReturn({
+      data: [data],
+      skipDuplicates: true,
+      // Only the id comes back: we need to know THAT a row was inserted, not its contents.
+      select: { id: true },
     });
+    return inserted.length === 1 ? 'added' : 'idempotency_key_taken';
+  }
+
+  async findByIdempotencyKey(
+    organizationId: OrganizationId,
+    key: string,
+  ): Promise<Notification | undefined> {
+    // The unique index (organization_id, idempotency_key) answers this in one lookup, and the
+    // organization in it means a key can never find another tenant's notification.
+    const row = await this.db.notification.findUnique({
+      where: { organizationId_idempotencyKey: { organizationId, idempotencyKey: key } },
+    });
+    return row === null ? undefined : toNotification(row);
   }
 
   async findById(
@@ -52,6 +75,22 @@ export class PrismaNotificationRepository implements NotificationRepository {
     });
     return row === null ? undefined : toNotification(row);
   }
+}
+
+function toRow(notification: Notification): Prisma.NotificationCreateManyInput {
+  return {
+    id: notification.id,
+    organizationId: notification.organizationId,
+    endUserId: notification.endUserId,
+    event: notification.event,
+    payload: notification.payload,
+    category: notification.category,
+    critical: notification.critical,
+    idempotencyKey: notification.idempotency?.key ?? null,
+    requestFingerprint: notification.idempotency?.requestFingerprint ?? null,
+    scheduledAt: notification.scheduledAt,
+    createdAt: notification.createdAt,
+  };
 }
 
 function toNotification(row: NotificationRow): Notification {

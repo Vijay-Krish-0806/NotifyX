@@ -27,6 +27,7 @@ import {
   type DeliveryEvent,
   type DeliveryId,
   type DeliveryRepository,
+  type NotificationId,
   type OrganizationId,
   toDeliveryId,
   toNotificationId,
@@ -56,6 +57,7 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
           status: state.status,
           templateVersionId: state.templateVersionId,
           provider: state.provider,
+          errorCode: state.errorCode,
           scheduledAt: state.scheduledAt,
           createdAt: state.createdAt,
           updatedAt: state.updatedAt,
@@ -76,6 +78,7 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
         data: {
           status: state.status,
           provider: state.provider,
+          errorCode: state.errorCode,
           updatedAt: state.updatedAt,
           version: newVersion,
         },
@@ -103,6 +106,21 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
       where: { organizationId_id: { organizationId, id } },
     });
     return row === null ? undefined : toDelivery(row);
+  }
+
+  async findByNotification(
+    organizationId: OrganizationId,
+    notificationId: NotificationId,
+  ): Promise<Delivery[]> {
+    const rows = await this.db.delivery.findMany({
+      // organization_id first: it is the tenant filter (hard rule 4) and leads the
+      // (organization_id, notification_id, channel) unique index that serves this query.
+      where: { organizationId, notificationId },
+      // A Postgres enum sorts by its declared order (email, sms, push, in_app), not by name:
+      // the order SendNotification creates them in.
+      orderBy: { channel: 'asc' },
+    });
+    return rows.map(toDelivery);
   }
 }
 
@@ -133,6 +151,7 @@ function toDelivery(row: DeliveryRow): Delivery {
       status: row.status,
       templateVersionId: toTemplateVersionId(row.templateVersionId),
       provider: row.provider,
+      errorCode: row.errorCode,
       scheduledAt: row.scheduledAt,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,

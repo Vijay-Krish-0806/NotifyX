@@ -392,6 +392,24 @@ const CHECK_CASES: readonly CheckCase[] = [
     violate: async (db) =>
       db.delivery.update({ where: { id: await newDelivery(db, ACME) }, data: { version: 0 } }),
   },
+  {
+    // A failure status without its code: a replayed response would say FAILED with no reason.
+    constraint: 'deliveries_error_code_check',
+    violate: async (db) =>
+      db.delivery.update({
+        where: { id: await newDelivery(db, ACME) },
+        data: { status: 'FAILED' },
+      }),
+  },
+  {
+    // The other direction: a code left on a status that is not a failure.
+    constraint: 'deliveries_error_code_check',
+    violate: async (db) =>
+      db.delivery.update({
+        where: { id: await newDelivery(db, ACME) },
+        data: { errorCode: 'smtp_550' },
+      }),
+  },
 ];
 
 describe('CHECK constraints', () => {

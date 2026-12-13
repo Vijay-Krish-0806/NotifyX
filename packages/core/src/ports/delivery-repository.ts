@@ -1,5 +1,5 @@
 import type { Delivery } from '../delivery/delivery.js';
-import type { DeliveryId, OrganizationId } from '../shared/ids.js';
+import type { DeliveryId, NotificationId, OrganizationId } from '../shared/ids.js';
 
 /**
  * Port: stores and finds deliveries. The Prisma adapter comes in M2 step 7.
@@ -23,4 +23,14 @@ export interface DeliveryRepository {
 
   /** The delivery, or undefined if this organization has none with that ID. */
   findById(organizationId: OrganizationId, id: DeliveryId): Promise<Delivery | undefined>;
+
+  /**
+   * Every delivery of one notification, in channel order (email, sms, push, in_app: the order
+   * SendNotification creates them in), so a rebuilt response lists them as the first one did.
+   * Empty if this organization has no such notification.
+   */
+  findByNotification(
+    organizationId: OrganizationId,
+    notificationId: NotificationId,
+  ): Promise<Delivery[]>;
 }

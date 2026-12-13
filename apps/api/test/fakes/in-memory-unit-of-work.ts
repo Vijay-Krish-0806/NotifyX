@@ -283,11 +283,18 @@ export class InMemoryUnitOfWork implements UnitOfWork {
 
   private readonly notificationRepository: NotificationRepository = {
     add: (notification) => {
+      // The unique (organization_id, idempotency_key): a taken key writes nothing.
+      const key = notification.idempotency?.key;
+      if (key !== undefined && this.findByKey(notification.organizationId, key) !== undefined) {
+        return Promise.resolve('idempotency_key_taken');
+      }
       this.notifications.set(notification.id, notification);
       // The FK notifications -> end_users (RESTRICT): this person can no longer be deleted.
       this.endUsersWithNotifications.add(notification.endUserId);
-      return Promise.resolve();
+      return Promise.resolve('added');
     },
+    findByIdempotencyKey: (organizationId, key) =>
+      Promise.resolve(this.findByKey(organizationId, key)),
     findById: (organizationId, id) => {
       const notification = this.notifications.get(id);
       return Promise.resolve(
@@ -326,6 +333,21 @@ export class InMemoryUnitOfWork implements UnitOfWork {
           : undefined,
       );
     },
+    findByNotification: (organizationId, notificationId) =>
+      Promise.resolve(
+        [...this.deliveries.values()]
+          .filter(
+            ({ snapshot }) =>
+              snapshot.organizationId === organizationId &&
+              snapshot.notificationId === notificationId,
+          )
+          // Channel order, as Postgres sorts the enum.
+          .sort(
+            (a, b) =>
+              CHANNEL_ORDER.indexOf(a.snapshot.channel) - CHANNEL_ORDER.indexOf(b.snapshot.channel),
+          )
+          .map(({ snapshot, version }) => Delivery.restore(snapshot, version)),
+      ),
   };
 
   private readonly deliveryAttemptRepository: DeliveryAttemptRepository = {
@@ -336,6 +358,12 @@ export class InMemoryUnitOfWork implements UnitOfWork {
   };
 
   /** The tenant filter, as in the real adapter: another organization's template is not found. */
+  private findByKey(organizationId: string, key: string): Notification | undefined {
+    return [...this.notifications.values()].find(
+      (stored) => stored.organizationId === organizationId && stored.idempotency?.key === key,
+    );
+  }
+
   private ownTemplate(organizationId: string, id: TemplateId): Template | undefined {
     const template = this.templates.get(id);
     return template?.organizationId === organizationId ? template : undefined;

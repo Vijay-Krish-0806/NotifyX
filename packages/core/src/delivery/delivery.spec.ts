@@ -106,6 +106,62 @@ describe('Delivery.transitionTo', () => {
   });
 });
 
+describe('Delivery error code', () => {
+  const at = (second: number) => ({
+    eventId: toDeliveryEventId(`event-${String(second)}`),
+    reason: 'step',
+    at: new Date(QUEUED_AT.getTime() + second * 1000),
+  });
+
+  function processing(): Delivery {
+    const delivery = newPendingDelivery();
+    delivery.transitionTo('PROCESSING', at(1));
+    return delivery;
+  }
+
+  it('starts with no error code', () => {
+    expect(newPendingDelivery().snapshot().errorCode).toBeNull();
+  });
+
+  it('keeps the code given with a move to FAILED', () => {
+    const delivery = processing();
+
+    delivery.transitionTo('FAILED', { ...at(2), errorCode: 'smtp_550' });
+
+    expect(delivery.snapshot()).toMatchObject({ status: 'FAILED', errorCode: 'smtp_550' });
+  });
+
+  it.each(['FAILED', 'RETRY_WAITING', 'DEAD_LETTER'] as const)(
+    'refuses a move to %s without a code, and changes nothing',
+    (status) => {
+      const delivery = processing();
+      const before = delivery.snapshot();
+
+      expect(() => {
+        delivery.transitionTo(status, at(2));
+      }).toThrow(`Moving to ${status} needs an error code`);
+      expect(delivery.snapshot()).toEqual(before);
+    },
+  );
+
+  it('refuses a code on a move to a status that is not a failure', () => {
+    const delivery = processing();
+
+    expect(() => {
+      delivery.transitionTo('SENT', { ...at(2), errorCode: 'smtp_550' });
+    }).toThrow("Moving to SENT takes no error code (got 'smtp_550')");
+  });
+
+  it('clears the code when the delivery leaves a failure status', () => {
+    const delivery = processing();
+    delivery.transitionTo('RETRY_WAITING', { ...at(2), errorCode: 'timeout' });
+
+    delivery.transitionTo('PROCESSING', at(3));
+
+    expect(delivery.snapshot().errorCode).toBeNull();
+  });
+});
+
 describe('Delivery saving', () => {
   it('after markSaved, expects the version just written and has no unsaved events', () => {
     const delivery = newPendingDelivery();

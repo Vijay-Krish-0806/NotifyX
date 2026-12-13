@@ -42,6 +42,12 @@ export interface StatusChange {
   /** Why it happened, in words a person reads on the timeline: "provider timeout, retry 2 of 5". */
   readonly reason: string;
   readonly at: Date;
+  /**
+   * The machine-readable why ('missing_contact', 'smtp_550'), required when moving to a failure
+   * status and refused for any other. `reason` is for people and may change wording; this is
+   * what code, filters and the API compare.
+   */
+  readonly errorCode?: string;
 }
 
 /** Everything a delivery holds. Repositories read it to write a row and build it back from one. */
@@ -55,6 +61,12 @@ export interface DeliverySnapshot {
   readonly templateVersionId: TemplateVersionId;
   /** The provider that handled it, once one has (M4). */
   readonly provider: string | null;
+  /**
+   * Why it is in a failure status (FAILED, RETRY_WAITING, DEAD_LETTER), e.g. 'missing_contact';
+   * null in every other status. It describes the CURRENT status, so leaving a failure status
+   * clears it. A CHECK in the database holds the same rule.
+   */
+  readonly errorCode: string | null;
   /** When it should be sent; null means as soon as possible. */
   readonly scheduledAt: Date | null;
   readonly createdAt: Date;
@@ -72,6 +84,17 @@ export interface NewDelivery {
 }
 
 const CREATED_REASON = 'created';
+
+/**
+ * The statuses a delivery is in because something went wrong; each one carries an error code.
+ * RETRY_WAITING and DEAD_LETTER are unused until M6, but listed now so the rule (and the
+ * database CHECK that mirrors it) does not have to change when they arrive.
+ */
+const FAILURE_STATUSES: ReadonlySet<DeliveryStatus> = new Set([
+  DeliveryStatus.FAILED,
+  DeliveryStatus.RETRY_WAITING,
+  DeliveryStatus.DEAD_LETTER,
+]);
 
 export class Delivery {
   #state: DeliverySnapshot;
@@ -119,6 +142,7 @@ export class Delivery {
       scheduledAt: input.scheduledAt,
       status,
       provider: null,
+      errorCode: null,
       createdAt: created.at,
       updatedAt: created.at,
     };
@@ -162,15 +186,26 @@ export class Delivery {
   }
 
   /**
-   * Moves the delivery to `to` and records the event, or throws InvalidDeliveryTransitionError
-   * and changes nothing. The check comes first on purpose: if it threw halfway through, the
-   * object would be left with a new status and no event.
+   * Moves the delivery to `to` and records the event, or throws and changes nothing:
+   * InvalidDeliveryTransitionError for a move the lifecycle does not have, a plain Error for a
+   * missing or unexpected error code (a caller bug). Both checks come first on purpose: if one
+   * threw halfway through, the object would be left with a new status and no event.
    */
   transitionTo(to: DeliveryStatus, change: StatusChange): void {
     const from = this.#state.status;
     assertTransition(from, to);
+    const errorCode = change.errorCode ?? null;
+    // Enforced here, at the one place statuses change, so a FAILED delivery can never be saved
+    // without saying why; the API's answer (and a replay of it) depends on that code.
+    if (FAILURE_STATUSES.has(to) !== (errorCode !== null)) {
+      throw new Error(
+        FAILURE_STATUSES.has(to)
+          ? `Moving to ${to} needs an error code`
+          : `Moving to ${to} takes no error code (got '${String(errorCode)}')`,
+      );
+    }
 
-    this.#state = { ...this.#state, status: to, updatedAt: change.at };
+    this.#state = { ...this.#state, status: to, errorCode, updatedAt: change.at };
     this.#unsavedEvents.push({
       id: change.eventId,
       organizationId: this.#state.organizationId,

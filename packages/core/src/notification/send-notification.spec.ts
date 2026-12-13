@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeEmail } from '../account/email-address.js';
 import { Channel } from '../delivery/channel.js';
-import type { Delivery, DeliveryEvent, DeliverySnapshot } from '../delivery/delivery.js';
+import { Delivery, type DeliveryEvent, type DeliverySnapshot } from '../delivery/delivery.js';
 import type { DeliveryAttempt } from '../delivery/delivery-attempt.js';
 import type { EndUser } from '../end-user/end-user.js';
 import type {
@@ -20,7 +20,11 @@ import type { TransactionalRepositories, UnitOfWork } from '../ports/unit-of-wor
 import { toEndUserId, toOrganizationId, toTemplateId, toTemplateVersionId } from '../shared/ids.js';
 import type { TemplateWithVersion } from '../template/template.js';
 import type { Notification } from './notification.js';
-import { NoTemplatesForEventError, UnknownRecipientError } from './notification-errors.js';
+import {
+  IdempotencyKeyReusedError,
+  NoTemplatesForEventError,
+  UnknownRecipientError,
+} from './notification-errors.js';
 import { SendNotification, type SendNotificationCommand } from './send-notification.js';
 
 const acme = toOrganizationId('org-acme');
@@ -92,6 +96,11 @@ class FakeUnitOfWork implements UnitOfWork {
   readonly deliveries = new Map<string, DeliverySnapshot>();
   readonly events: DeliveryEvent[] = [];
   readonly attempts: DeliveryAttempt[] = [];
+  /**
+   * Simulates the race: the next key lookup finds nothing, as if the other request had not
+   * committed yet, so only the insert can notice the key is taken.
+   */
+  missNextKeyLookup = false;
 
   async run<Result>(
     work: (repositories: TransactionalRepositories) => Promise<Result>,
@@ -136,9 +145,21 @@ class FakeUnitOfWork implements UnitOfWork {
         remove: unsupported,
       },
       notifications: {
+        // Like the unique (organization_id, idempotency_key): a taken key writes nothing.
         add: (notification) => {
+          const key = notification.idempotency?.key;
+          if (key !== undefined && this.findByKey(notification.organizationId, key)) {
+            return Promise.resolve('idempotency_key_taken');
+          }
           this.notifications.push(notification);
-          return Promise.resolve();
+          return Promise.resolve('added');
+        },
+        findByIdempotencyKey: (organizationId, key) => {
+          if (this.missNextKeyLookup) {
+            this.missNextKeyLookup = false;
+            return Promise.resolve(undefined);
+          }
+          return Promise.resolve(this.findByKey(organizationId, key));
         },
         findById: unsupported,
       },
@@ -150,6 +171,15 @@ class FakeUnitOfWork implements UnitOfWork {
           return Promise.resolve();
         },
         findById: unsupported,
+        // Insertion order is channel order here: the templates are listed email, then sms.
+        findByNotification: (organizationId, notificationId) =>
+          Promise.resolve(
+            [...this.deliveries.values()]
+              .filter(
+                (d) => d.organizationId === organizationId && d.notificationId === notificationId,
+              )
+              .map((snapshot) => Delivery.restore(snapshot, 1)),
+          ),
       },
       deliveryAttempts: {
         add: (attempt) => {
@@ -160,6 +190,12 @@ class FakeUnitOfWork implements UnitOfWork {
     };
     // The use case touches only the repositories above; any other would be a bug here.
     return used as TransactionalRepositories;
+  }
+
+  private findByKey(organizationId: string, key: string): Notification | undefined {
+    return this.notifications.find(
+      (n) => n.organizationId === organizationId && n.idempotency?.key === key,
+    );
   }
 }
 
@@ -213,7 +249,13 @@ const command: SendNotificationCommand = {
   to: 'user-42',
   event: 'order-shipped',
   payload: { orderId: 'A-42', name: 'Asha' },
+  idempotency: null,
 };
+
+const keyed = (requestFingerprint = 'fp-1') => ({
+  ...command,
+  idempotency: { key: 'order-42-shipped', requestFingerprint },
+});
 
 describe('SendNotification', () => {
   it('stores the notification, sends every channel with a template, and records it all', async () => {
@@ -405,5 +447,83 @@ describe('SendNotification', () => {
     await useCase.execute(command);
 
     expect(unitOfWork.transactions).toBe(3);
+  });
+});
+
+describe('SendNotification with an Idempotency-Key', () => {
+  it('stores the key and the fingerprint with the notification', async () => {
+    const { useCase } = setUp();
+
+    const result = await useCase.execute(keyed());
+
+    expect(result.notification.idempotency).toEqual({
+      key: 'order-42-shipped',
+      requestFingerprint: 'fp-1',
+    });
+    expect(result.replayed).toBe(false);
+  });
+
+  it('answers a repeat with the first notification, and stores and sends nothing new', async () => {
+    const { useCase, unitOfWork, email, sms } = setUp();
+    // ravi has no phone, so the first answer includes a FAILED channel with its error code.
+    const first = await useCase.execute({ ...keyed(), to: 'user-43' });
+    const rowsBefore = { events: unitOfWork.events.length, attempts: unitOfWork.attempts.length };
+
+    const repeat = await useCase.execute({ ...keyed(), to: 'user-43' });
+
+    expect(repeat).toEqual({ ...first, replayed: true });
+    expect(unitOfWork.notifications).toHaveLength(1);
+    expect(unitOfWork.deliveries.size).toBe(2);
+    expect({ events: unitOfWork.events.length, attempts: unitOfWork.attempts.length }).toEqual(
+      rowsBefore,
+    );
+    expect(email.sent.length + sms.sent.length).toBe(1);
+  });
+
+  it('answers a repeat even if the recipient check would now fail', async () => {
+    const { useCase, unitOfWork } = setUp();
+    const first = await useCase.execute(keyed());
+    unitOfWork.endUsers.length = 0;
+
+    const repeat = await useCase.execute(keyed());
+
+    expect(repeat.notification.id).toBe(first.notification.id);
+  });
+
+  it('refuses the same key with a different body, and stores nothing', async () => {
+    const { useCase, unitOfWork } = setUp();
+    await useCase.execute(keyed('fp-1'));
+
+    await expect(useCase.execute(keyed('fp-2'))).rejects.toThrow(IdempotencyKeyReusedError);
+    expect(unitOfWork.notifications).toHaveLength(1);
+  });
+
+  it('answers with the winner when the insert loses a race for the key', async () => {
+    const { useCase, unitOfWork, email } = setUp();
+    const winner = await useCase.execute({ ...keyed(), channels: [Channel.EMAIL] });
+    unitOfWork.missNextKeyLookup = true;
+
+    const loser = await useCase.execute({ ...keyed(), channels: [Channel.EMAIL] });
+
+    expect(loser).toEqual({ ...winner, replayed: true });
+    expect(unitOfWork.notifications).toHaveLength(1);
+    expect(email.sent).toHaveLength(1);
+  });
+
+  it('refuses a lost race whose winner had a different body', async () => {
+    const { useCase, unitOfWork } = setUp();
+    await useCase.execute(keyed('fp-1'));
+    unitOfWork.missNextKeyLookup = true;
+
+    await expect(useCase.execute(keyed('fp-2'))).rejects.toThrow(IdempotencyKeyReusedError);
+  });
+
+  it('sends twice when no key is given: only a key makes requests the same one', async () => {
+    const { useCase, unitOfWork } = setUp();
+
+    await useCase.execute(command);
+    await useCase.execute(command);
+
+    expect(unitOfWork.notifications).toHaveLength(2);
   });
 });

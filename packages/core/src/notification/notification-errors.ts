@@ -22,3 +22,18 @@ export class NoTemplatesForEventError extends DomainError {
     super('The event has no template on the requested channels');
   }
 }
+
+/**
+ * The Idempotency-Key was already used for a request with a DIFFERENT body. Refused, because
+ * neither answer would be right: replaying the first notification ignores what the caller asked
+ * for now, and sending the new one breaks the promise "one key, one notification". Nothing is
+ * stored. The usual cause is a client that reuses one key for several sends; each send needs its
+ * own key, and only a retry of the same send repeats it.
+ */
+export class IdempotencyKeyReusedError extends DomainError {
+  override readonly code = 'idempotency.key_reused';
+
+  constructor() {
+    super('This Idempotency-Key was already used with a different request body');
+  }
+}

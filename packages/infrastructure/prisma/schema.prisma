@@ -310,6 +310,10 @@ model Delivery {
   status            DeliveryStatus
   templateVersionId String         @map("template_version_id") @db.Uuid
   provider          String?
+  /// Why it is in a failure status (FAILED, RETRY_WAITING, DEAD_LETTER), e.g. 'missing_contact';
+  /// NULL in every other status (CHECK in the migration). Lets a replayed response and the
+  /// list filters read the code without parsing the timeline's free text.
+  errorCode         String?        @map("error_code")
   scheduledAt       DateTime?      @map("scheduled_at") @db.Timestamptz(3)
   /// No database default: the domain sets both times from its Clock.
   createdAt         DateTime       @map("created_at") @db.Timestamptz(3)

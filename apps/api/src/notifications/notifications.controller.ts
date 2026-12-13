@@ -72,6 +72,8 @@ export class NotificationsController {
       event: request.event,
       payload: request.payload,
       channels: request.channels,
+      // The Idempotency-Key header is read by the gateway in M4 step 5b; until then, none.
+      idempotency: null,
     });
     return toView(result, request.to);
   }

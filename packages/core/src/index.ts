@@ -30,6 +30,7 @@ export { EndUserHasNotificationsError } from './end-user/end-user-errors.js';
 export { DomainError } from './errors/domain-error.js';
 export { type IdempotencyRecord, type Notification } from './notification/notification.js';
 export {
+  IdempotencyKeyReusedError,
   NoTemplatesForEventError,
   UnknownRecipientError,
 } from './notification/notification-errors.js';
@@ -61,7 +62,10 @@ export {
   type SendResult,
   type SendSuccess,
 } from './ports/notification-provider.js';
-export { type NotificationRepository } from './ports/notification-repository.js';
+export {
+  type NotificationAddResult,
+  type NotificationRepository,
+} from './ports/notification-repository.js';
 export { type PasswordHasher } from './ports/password-hasher.js';
 export {
   type ProviderResolution,

@@ -108,7 +108,10 @@ describe('PrismaDeliveryRepository', () => {
     // Meanwhile worker B times attempt 1 out and starts attempt 2: PROCESSING again.
     const other = await deliveries.findById(delivery.organizationId, delivery.id);
     if (stalled === undefined || other === undefined) throw new Error('delivery not found');
-    other.transitionTo(DeliveryStatus.RETRY_WAITING, change('attempt 1 timed out', 3));
+    other.transitionTo(DeliveryStatus.RETRY_WAITING, {
+      ...change('attempt 1 timed out', 3),
+      errorCode: 'timeout',
+    });
     await deliveries.save(other);
     other.transitionTo(DeliveryStatus.PROCESSING, change('attempt 2 started', 4));
     await deliveries.save(other);
